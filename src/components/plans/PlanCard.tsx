@@ -21,6 +21,7 @@ interface PlanCardProps {
 export function PlanCard({ plan, onEdit, onDeactivate, onReactivate, reactivatePending }: PlanCardProps) {
   const price = Number(plan.price).toFixed(2).replace(".", ",");
   const cycle = CYCLE_LABELS[plan.billing_cycle] ?? plan.billing_cycle;
+  const items = plan.items ?? [];
 
   return (
     <Card className={plan.is_active ? "" : "opacity-60"}>
@@ -42,17 +43,24 @@ export function PlanCard({ plan, onEdit, onDeactivate, onReactivate, reactivateP
           <span className="text-2xl font-bold">R$ {price}</span>
           <span className="text-sm text-muted-foreground">/ {cycle.toLowerCase()}</span>
         </div>
-        {plan.max_visits && (
-          <p className="text-xs text-muted-foreground">Até {plan.max_visits} visita{plan.max_visits !== 1 ? "s" : ""} por ciclo</p>
-        )}
-        {plan.services_detail.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {plan.services_detail.map((s) => (
-              <Badge key={s.id} variant="outline" className="text-xs font-normal">
-                {s.name}
-              </Badge>
+        {items.length > 0 ? (
+          <ul className="space-y-0.5 text-sm">
+            {items.map((i) => (
+              <li key={i.service_id} className="flex justify-between gap-2">
+                <span>{i.name ?? "Serviço"}</span>
+                <span className="text-muted-foreground tabular-nums">
+                  {i.quantity_per_cycle == null ? "Ilimitado" : `${i.quantity_per_cycle}× por ciclo`}
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">Nenhum serviço incluído: o plano não cobre atendimentos.</p>
+        )}
+        {typeof plan.active_subscribers === "number" && (
+          <p className="text-xs text-muted-foreground">
+            {plan.active_subscribers} assinante{plan.active_subscribers !== 1 ? "s" : ""} ativo{plan.active_subscribers !== 1 ? "s" : ""}
+          </p>
         )}
       </CardContent>
       <CardFooter className="gap-2 pt-0">

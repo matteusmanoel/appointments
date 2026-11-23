@@ -1,3 +1,4 @@
+import { applyPlanCoverage } from "../agenda/plan-coverage.js";
 import { Router, Request, Response, NextFunction } from "express";
 import { getSubscriptionAccess } from "../billing-access.js";
 import { z } from "zod";
@@ -232,6 +233,7 @@ toolsRouter.post("/create_appointment", async (req: Request, res: Response): Pro
         [appointment.id, s.service_id, s.price, s.duration_minutes, s.name || null, pos]
       );
     }
+    await applyPlanCoverage(client, appointment.id);
     await client.query("COMMIT");
     res.status(201).json(appointment);
   } catch (e) {

@@ -1,3 +1,4 @@
+import { applyPlanCoverage } from "../agenda/plan-coverage.js";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { pool } from "../db.js";
@@ -254,6 +255,7 @@ publicRouter.post("/appointments/:token/reschedule", manageRateLimit, async (req
       `UPDATE public.appointments SET scheduled_date = $1::date, scheduled_time = $2::time, barber_id = $4, updated_at = now() WHERE id = $3`,
       [scheduled_date, timeNorm, appointment.id, barberId]
     );
+    await applyPlanCoverage(lockConn, appointment.id);
     await lockConn.query("COMMIT");
   } catch (e) {
     await lockConn.query("ROLLBACK").catch(() => {});
@@ -500,6 +502,7 @@ publicRouter.post("/:slug/appointments", bookingRateLimit, async (req: Request, 
         [appointment.id, s.service_id, s.price, s.duration_minutes, s.name || null, pos]
       );
     }
+    await applyPlanCoverage(conn, appointment.id);
     await conn.query("COMMIT");
     res.status(201).json(appointment);
 

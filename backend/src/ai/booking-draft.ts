@@ -23,6 +23,8 @@ export type BookingDraft = {
   /** Floor ("após as 18"), not an exact clock. */
   after_time?: string;
   total_price?: number;
+  /** Texto de ação do plano (ADR 0006) para o valor acima; ausente quando o plano não se aplica. */
+  plan_line?: string;
   status: BookingDraftStatus;
   appointment_id?: string;
   /** Conversation phase — drives rebook and affirmation resolution without keyword guards. */
@@ -119,6 +121,7 @@ export function parseBookingDraft(raw: unknown): BookingDraft {
     ...(time ? { time } : {}),
     ...(afterTime ? { after_time: afterTime } : {}),
     ...(Number.isFinite(total) ? { total_price: total } : {}),
+    ...(typeof r.plan_line === "string" && r.plan_line.trim() ? { plan_line: r.plan_line.trim() } : {}),
     ...(appointmentId ? { appointment_id: appointmentId } : {}),
     ...(phase ? { phase } : {}),
     ...(lastAgentQuestion ? { lastAgentQuestion } : {}),
@@ -149,8 +152,10 @@ function sameIds(a?: string[], b?: string[]): boolean {
 }
 
 /** Merge patch onto previous draft. Omission does not clear. Material change resets offered → collecting. */
-export type BookingDraftPatch = Omit<Partial<BookingDraft>, "time" | "offeredTimes"> & {
+export type BookingDraftPatch = Omit<Partial<BookingDraft>, "time" | "offeredTimes" | "plan_line"> & {
   time?: string | null;
+  /** null limpa: o valor novo não tem plano. */
+  plan_line?: string | null;
   offeredTimes?: string[] | null;
 };
 
@@ -168,6 +173,7 @@ export function mergeBookingDraft(
     "time",
     "after_time",
     "total_price",
+    "plan_line",
     "appointment_id",
     "phase",
     "pendingProposal",
@@ -236,6 +242,13 @@ export function mergeBookingDraft(
       const n = Number(value);
       if (!Number.isFinite(n)) continue;
       next.total_price = n;
+      continue;
+    }
+    if (key === "plan_line") {
+      if (!("plan_line" in patch)) continue;
+      const line = value == null ? "" : String(value).trim();
+      if (line) next.plan_line = line;
+      else delete next.plan_line;
       continue;
     }
     if (key === "waitlistOffer") {

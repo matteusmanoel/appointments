@@ -487,6 +487,7 @@ export type ClientAppointment = {
   notes: string | null;
   created_at: string;
   service_names: string[];
+  covered_by_plan?: boolean | null;
 };
 
 export const clientsApi = {
@@ -1179,6 +1180,10 @@ export type AppointmentListItem = {
   barbershop_name?: string;
   completed_time?: string | null;
   completed_at?: string | null;
+  /** Algum serviço saiu pelo plano do cliente (ADR 0006). */
+  covered_by_plan?: boolean | null;
+  /** Soma dos preços de tabela; difere de price quando há item coberto. */
+  list_price?: number | string | null;
 };
 
 export const appointmentsApi = {
@@ -1299,18 +1304,48 @@ export const reactivationApi = {
 
 // ─── Plans API ────────────────────────────────────────────────────────────────
 
+/** Serviço do plano com a cota por ciclo. quantity_per_cycle null = ilimitado. */
+export type BarbershopPlanItem = { service_id: string; name?: string; quantity_per_cycle: number | null };
+
 export type BarbershopPlan = {
   id: string;
   name: string;
   description?: string;
-  service_ids: string[];
-  services_detail: Array<{ id: string; name: string }>;
+  items: BarbershopPlanItem[];
+  active_subscribers?: number;
   price: number;
   billing_cycle: "monthly" | "quarterly" | "yearly";
-  max_visits: number | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+};
+
+/** Saldo do plano do cliente no ciclo atual. remaining null = ilimitado. */
+export type ClientPlanBalance = {
+  subscription_id: string;
+  plan_name: string;
+  cycle_start: string;
+  cycle_end: string;
+  suspended_overdue: boolean;
+  oldest_open_due_date: string | null;
+  items: Array<{ service_id: string; service_name: string; quantity_per_cycle: number | null; used: number; remaining: number | null }>;
+};
+
+export type PlanReport = {
+  from: string;
+  to: string;
+  subscribers: { active: number; new_in_period: number; cancelled_in_period: number };
+  monthly_recurring_revenue: number;
+  charges: { open_count: number; open_amount: number; overdue_count: number; overdue_amount: number; overdue_after_days: number };
+  plans: Array<{
+    plan_id: string;
+    plan_name: string;
+    active_subscribers: number;
+    covered_services: number;
+    covered_list_value: number;
+    covered_commission: number;
+    avg_covered_per_subscriber: number;
+  }>;
 };
 
 export type PlanSubscription = {
@@ -1368,10 +1403,13 @@ export type PlanChargeRow = {
 
 export const plansApi = {
   list: () => api<BarbershopPlan[]>("/api/plans"),
-  create: (body: { name: string; description?: string; service_ids?: string[]; price: number; billing_cycle?: string; max_visits?: number | null }) =>
+  create: (body: { name: string; description?: string; items?: Array<Omit<BarbershopPlanItem, "name">>; price: number; billing_cycle?: string }) =>
     api<{ id: string }>("/api/plans", { method: "POST", body: JSON.stringify(body) }),
-  update: (id: string, body: Partial<{ name: string; description: string; service_ids: string[]; price: number; billing_cycle: string; max_visits: number | null; is_active: boolean }>) =>
+  update: (id: string, body: Partial<{ name: string; description: string; items: Array<Omit<BarbershopPlanItem, "name">>; price: number; billing_cycle: string; is_active: boolean }>) =>
     api<{ ok: boolean }>(`/api/plans/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  clientBalance: (clientId: string) => api<ClientPlanBalance[]>(`/api/plans/clients/${clientId}/balance`),
+  report: (from: string, to: string) =>
+    api<PlanReport>(`/api/plans/report?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   deactivate: (id: string) =>
     api(`/api/plans/${id}`, { method: "DELETE" }),
   subscriptions: {

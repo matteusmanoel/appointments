@@ -69,6 +69,7 @@ export type Contract =
   | { kind: "state"; equals: AgentResult["state"] | null }
   | { kind: "not_silenced" }
   | { kind: "draft_status"; equals: BookingDraft["status"] }
+  | { kind: "draft_total_price"; equals: number }
   | { kind: "draft_service_ids"; equals: string[] }
   | { kind: "draft_barber_id"; equals: string | null }
   | { kind: "draft_last_question"; equals: NonNullable<BookingDraft["lastAgentQuestion"]> | null }
@@ -390,6 +391,9 @@ export function checkContracts(outcome: TurnOutcome, contracts: Contract[]): str
         break;
       case "draft_status":
         if (outcome.draft.status !== c.equals) fail(c, outcome.draft.status);
+        break;
+      case "draft_total_price":
+        if (Number(outcome.draft.total_price) !== c.equals) fail(c, outcome.draft.total_price);
         break;
       case "draft_service_ids":
         if (!same(outcome.draft.service_ids ?? [], c.equals)) fail(c, outcome.draft.service_ids);

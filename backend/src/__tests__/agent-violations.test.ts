@@ -95,6 +95,28 @@ describe("failed write still speaks", () => {
 });
 
 describe("available slot confirmation copy", () => {
+  it("plan line goes under the price as fixed text (ADR 0006)", () => {
+    const out = composeAvailableSlotConfirm({
+      serviceName: "Corte",
+      barberName: "Lucas",
+      dateIso: "2026-09-21",
+      timeHHmm: "10:00",
+      totalPrice: 0,
+      planLine: "Coberto pelo plano Premium (Corte: resta 1 no ciclo).",
+    });
+    expect(out).toMatch(/💰 R\$\s?0,00\nCoberto pelo plano Premium \(Corte: resta 1 no ciclo\)\./);
+    expect(out).toMatch(/Posso confirmar\?/);
+    const plain = composeAvailableSlotConfirm({
+      serviceName: "Corte",
+      barberName: "Lucas",
+      dateIso: "2026-09-21",
+      timeHHmm: "10:00",
+      totalPrice: 50,
+      planLine: null,
+    });
+    expect(plain).not.toMatch(/plano/i);
+  });
+
   it("sends a summary and asks to confirm, never failure phrasing", () => {
     const out = composeAvailableSlotConfirm({
       serviceName: "Corte e Barba",

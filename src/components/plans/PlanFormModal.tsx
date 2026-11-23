@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -27,25 +28,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import { plansApi, servicesApi, type BarbershopPlan } from "@/lib/api";
+
+const itemSchema = z.object({
+  service_id: z.string().uuid(),
+  quantity_per_cycle: z.number().int().positive().nullable(),
+});
 
 const planSchema = z.object({
   name: z.string().min(1, "Nome é obrigatório").max(120),
   description: z.string().max(500).optional(),
-  service_ids: z.array(z.string().uuid()).optional().default([]),
+  items: z.array(itemSchema).default([]),
   price: z.coerce.number().nonnegative("Preço deve ser ≥ 0"),
   billing_cycle: z.enum(["monthly", "quarterly", "yearly"]).default("monthly"),
-  max_visits: z.coerce.number().int().positive().nullable().optional(),
 });
 
 type PlanFormValues = z.infer<typeof planSchema>;
+type PlanItemValue = z.infer<typeof itemSchema>;
 
 const CYCLE_OPTIONS = [
   { value: "monthly", label: "Mensal" },
   { value: "quarterly", label: "Trimestral" },
   { value: "yearly", label: "Anual" },
 ];
+
+const EMPTY: PlanFormValues = { name: "", description: "", items: [], price: 0, billing_cycle: "monthly" };
 
 interface PlanFormModalProps {
   open: boolean;
@@ -58,14 +65,7 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
   const isEditing = Boolean(plan);
   const form = useForm<PlanFormValues>({
     resolver: zodResolver(planSchema),
-    defaultValues: {
-      name: "",
-      description: "",
-      service_ids: [],
-      price: 0,
-      billing_cycle: "monthly",
-      max_visits: null,
-    },
+    defaultValues: EMPTY,
   });
 
   const { data: services = [] } = useQuery({
@@ -76,48 +76,32 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
   });
 
   useEffect(() => {
-    if (open && plan) {
+    if (!open) return;
+    if (plan) {
       form.reset({
         name: plan.name,
         description: plan.description ?? "",
-        service_ids: plan.service_ids ?? [],
+        items: (plan.items ?? []).map((i) => ({ service_id: i.service_id, quantity_per_cycle: i.quantity_per_cycle })),
         price: Number(plan.price),
         billing_cycle: plan.billing_cycle,
-        max_visits: plan.max_visits,
       });
-    } else if (open && !plan) {
-      form.reset({
-        name: "",
-        description: "",
-        service_ids: [],
-        price: 0,
-        billing_cycle: "monthly",
-        max_visits: null,
-      });
+    } else {
+      form.reset(EMPTY);
     }
   }, [open, plan, form]);
 
   const onSubmit = async (values: PlanFormValues) => {
     try {
-      if (isEditing && plan) {
-        await plansApi.update(plan.id, {
-          name: values.name,
-          description: values.description,
-          service_ids: values.service_ids,
-          price: values.price,
-          billing_cycle: values.billing_cycle,
-          max_visits: values.max_visits,
-        });
-      } else {
-        await plansApi.create({
-          name: values.name,
-          description: values.description,
-          service_ids: values.service_ids,
-          price: values.price,
-          billing_cycle: values.billing_cycle,
-          max_visits: values.max_visits,
-        });
-      }
+      const body = {
+        name: values.name,
+        description: values.description,
+        // Sem strictNullChecks no app, o zod infere campos opcionais; o schema garante os dois.
+        items: values.items as Array<{ service_id: string; quantity_per_cycle: number | null }>,
+        price: values.price,
+        billing_cycle: values.billing_cycle,
+      };
+      if (isEditing && plan) await plansApi.update(plan.id, body);
+      else await plansApi.create(body);
       onSave();
       onOpenChange(false);
     } catch (e) {
@@ -125,17 +109,20 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
     }
   };
 
-  const toggleService = (id: string) => {
-    const current = form.getValues("service_ids") ?? [];
-    form.setValue(
-      "service_ids",
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
-    );
+  const items = form.watch("items") ?? [];
+  const itemFor = (serviceId: string) => items.find((i) => i.service_id === serviceId);
+  const setItems = (next: PlanItemValue[]) => form.setValue("items", next, { shouldDirty: true });
+
+  const toggleService = (serviceId: string, checked: boolean) => {
+    if (checked) setItems([...items, { service_id: serviceId, quantity_per_cycle: 1 }]);
+    else setItems(items.filter((i) => i.service_id !== serviceId));
   };
+  const setQuantity = (serviceId: string, quantity: number | null) =>
+    setItems(items.map((i) => (i.service_id === serviceId ? { ...i, quantity_per_cycle: quantity } : i)));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEditing ? "Editar plano" : "Novo plano"}</DialogTitle>
         </DialogHeader>
@@ -204,58 +191,63 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
                 )}
               />
             </div>
-            <FormField
-              control={form.control}
-              name="max_visits"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Máx. visitas por ciclo (deixe vazio para ilimitado)</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="number"
-                      min="1"
-                      placeholder="Ex: 4"
-                      value={field.value ?? ""}
-                      onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : null)}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="service_ids"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Serviços incluídos</FormLabel>
-                  <div className="flex flex-wrap gap-1.5 mt-1">
-                    {services.map((s) => {
-                      const selected = (field.value ?? []).includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => toggleService(s.id)}
-                          className={cn(
-                            "rounded-full border px-3 py-1 text-xs transition-colors",
-                            selected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border hover:bg-muted"
-                          )}
-                        >
+
+            <div className="space-y-2">
+              <div>
+                <p className="text-sm font-medium">Serviços incluídos</p>
+                <p className="text-xs text-muted-foreground">
+                  Marque o serviço e diga quantas vezes por ciclo o plano cobre. Atendimento coberto sai a R$ 0,00 para o
+                  cliente; a comissão do barbeiro segue sobre o preço de tabela.
+                </p>
+              </div>
+              {services.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Nenhum serviço ativo encontrado.</p>
+              ) : (
+                <ul className="divide-y rounded-md border">
+                  {services.map((s) => {
+                    const item = itemFor(s.id);
+                    const checkboxId = `plan-item-${s.id}`;
+                    return (
+                      <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+                        <Checkbox
+                          id={checkboxId}
+                          checked={Boolean(item)}
+                          onCheckedChange={(v) => toggleService(s.id, v === true)}
+                        />
+                        <label htmlFor={checkboxId} className="min-w-0 flex-1 text-sm">
                           {s.name}
-                        </button>
-                      );
-                    })}
-                    {services.length === 0 && (
-                      <p className="text-xs text-muted-foreground">Nenhum serviço ativo encontrado.</p>
-                    )}
-                  </div>
-                  <FormMessage />
-                </FormItem>
+                        </label>
+                        {item && (
+                          <div className="flex items-center gap-2">
+                            <Input
+                              aria-label={`Quantidade de ${s.name} por ciclo`}
+                              type="number"
+                              min={1}
+                              className="h-8 w-16"
+                              disabled={item.quantity_per_cycle == null}
+                              value={item.quantity_per_cycle ?? ""}
+                              onChange={(e) => {
+                                const n = Math.floor(Number(e.target.value));
+                                setQuantity(s.id, Number.isFinite(n) && n > 0 ? n : 1);
+                              }}
+                            />
+                            <span className="text-xs text-muted-foreground">por ciclo</span>
+                            <label className="flex items-center gap-1.5 text-xs">
+                              <Checkbox
+                                checked={item.quantity_per_cycle == null}
+                                onCheckedChange={(v) => setQuantity(s.id, v === true ? null : 1)}
+                              />
+                              Ilimitado
+                            </label>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
-            />
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancelar

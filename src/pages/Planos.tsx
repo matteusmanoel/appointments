@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, CreditCard, Receipt, Users } from "lucide-react";
+import { Plus, CreditCard, Receipt, Users, BarChart3 } from "lucide-react";
+import { PlanReportPanel } from "@/components/plans/PlanReportPanel";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { plansApi, type BarbershopPlan } from "@/lib/api";
@@ -83,7 +84,7 @@ export default function Planos() {
       </div>
 
       <Tabs defaultValue="planos">
-        <TabsList>
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="planos" className="gap-2">
             <CreditCard className="h-4 w-4" />
             Planos ({activePlans.length})
@@ -95,6 +96,10 @@ export default function Planos() {
           <TabsTrigger value="cobrancas" className="gap-2">
             <Receipt className="h-4 w-4" />
             Cobranças
+          </TabsTrigger>
+          <TabsTrigger value="relatorio" className="gap-2">
+            <BarChart3 className="h-4 w-4" />
+            Relatório
           </TabsTrigger>
         </TabsList>
 
@@ -156,6 +161,10 @@ export default function Planos() {
 
         <TabsContent value="cobrancas" className="mt-4">
           <ChargesTable />
+        </TabsContent>
+
+        <TabsContent value="relatorio" className="mt-4">
+          <PlanReportPanel />
         </TabsContent>
       </Tabs>
 

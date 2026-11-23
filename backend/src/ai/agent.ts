@@ -723,6 +723,8 @@ export type AvailableSlotSummary = {
   dateIso: string;
   timeHHmm: string;
   totalPrice: number;
+  /** Texto de ação do plano para o valor (ADR 0006). */
+  planLine?: string | null;
   timeZone?: string;
   firstName?: string;
   todayIso?: string;
@@ -738,7 +740,9 @@ export function composeAvailableSlotConfirm(slot: AvailableSlotSummary): string 
     `✂️ *${slot.serviceName}*\n` +
     `💈 *${slot.barberName}*\n` +
     `📅 ${capitalizeFirst(when)}\n` +
-    `💰 ${price}[[MSG]]` +
+    `💰 ${price}` +
+    (slot.planLine ? `\n${slot.planLine}` : "") +
+    `[[MSG]]` +
     `Posso confirmar?`
   );
 }
@@ -793,6 +797,8 @@ export function looksLikeBookingConfirmationAsk(reply: string): boolean {
 
 type CheckAvailabilitySnapshot = {
   available: boolean;
+  /** Texto de ação do plano para totalPrice (ADR 0006). */
+  planLine: string | null;
   date: string;
   time: string;
   barberName: string;
@@ -898,6 +904,7 @@ function snapshotCheckAvailability(result: unknown, preferredBarberId?: string):
     serviceName,
     serviceIds,
     totalPrice: Number(r.total_price ?? 0),
+    planLine: typeof r.plan_line === "string" && r.plan_line.trim() ? r.plan_line.trim() : null,
     whyUnavailable: typeof r.why_unavailable === "string" ? r.why_unavailable : null,
     unavailableReason,
     lastFit,
@@ -990,6 +997,7 @@ function draftPatchFromSnap(snap: CheckAvailabilitySnapshot): Partial<BookingDra
     service_ids: snap.serviceIds,
     service_name: snap.serviceName || undefined,
     total_price: snap.totalPrice,
+    plan_line: snap.planLine ?? undefined,
   };
 }
 
@@ -1616,6 +1624,7 @@ Leia o último turno do cliente junto com o estado da conversa. Não invente int
 
 --- FLUXOS CANÔNICOS ---
 AGENDAR: check_availability ou get_next_slots → resumo *Serviço* | *Barbeiro* | Dia dd/MM às HHh | R$ X,XX + "Posso confirmar?" → sem nome, peça o nome → create_appointment.
+PLANO: o valor do resumo é o total_price de check_availability (já com o plano do cliente). Se vier plan_line, copie-o literalmente na linha abaixo do valor. Nunca diga que algo é coberto pelo plano sem plan_line.
 Após create_appointment ou reschedule_appointment com sucesso: não escreva a confirmação — o sistema envia.
 RSVP sucesso: "Presença confirmada, [Nome]! Te esperamos [dia dd/MM às HHh] com o [Barbeiro]." Só depois que confirm_appointment retornar ok neste turno. Afirmação sem lembrete pendente não confirma presença.
 CANCELAR: "[Serviço] de [dia/hora] com o [Barbeiro] cancelado. Quando quiser remarcar, é só chamar!"
@@ -2152,6 +2161,11 @@ export async function runAgent(
     );
   }
   const simulatorStartedAt = Date.now();
+  // Toda checagem de horário desta conversa sai com o valor do plano do cliente (ADR 0006).
+  const checkAvailabilityForClient = (
+    bid: string,
+    p: Omit<Parameters<typeof aiTools.checkAvailability>[1], "client_phone">,
+  ) => aiTools.checkAvailability(bid, { ...p, client_phone: clientPhone });
   const simulatorTools: SimulatorToolTrace[] = [];
   let simulatorExposure: SimulatorExposureTrace | null = null;
   // ── Load all DB context via context-builder ──────────────────────────────
@@ -3321,7 +3335,7 @@ export async function runAgent(
       return null;
     }
     try {
-      const checked = await aiTools.checkAvailability(effectiveBarbershopId, {
+      const checked = await checkAvailabilityForClient(effectiveBarbershopId, {
         date,
         time,
         barber_id: barberId,
@@ -3356,6 +3370,7 @@ export async function runAgent(
       dateIso: date,
       timeHHmm: time,
       totalPrice: bookingDraft.total_price ?? 0,
+      planLine: bookingDraft.plan_line,
       todayIso: dateOnlyStr,
       firstName,
     });
@@ -3832,11 +3847,12 @@ export async function runAgent(
         dateIso: String(bookingDraft.date ?? date).slice(0, 10),
         timeHHmm: String(bookingDraft.time ?? time).slice(0, 5),
         totalPrice: bookingDraft.total_price ?? 0,
+        planLine: bookingDraft.plan_line,
         firstName: bookingName ? firstNameFromClientName(bookingName) : undefined,
         todayIso: dateOnlyStr,
       });
     try {
-      const checked = await aiTools.checkAvailability(effectiveBarbershopId, {
+      const checked = await checkAvailabilityForClient(effectiveBarbershopId, {
         date,
         time,
         barber_id: barberId,
@@ -4006,6 +4022,7 @@ export async function runAgent(
       ...(snap.serviceIds.length ? { service_ids: snap.serviceIds } : {}),
       ...(snap.serviceName ? { service_name: snap.serviceName } : {}),
       total_price: snap.totalPrice,
+      plan_line: snap.planLine,
       status: "collecting",
       lastAgentQuestion: "barber",
     });
@@ -4045,7 +4062,7 @@ export async function runAgent(
     const serviceIds = bookingDraft.service_ids?.length ? bookingDraft.service_ids : (moving?.service_ids ?? []);
     if (!serviceIds.length || !isValidUuid(barberId)) return null;
     try {
-      const checked = await aiTools.checkAvailability(effectiveBarbershopId, {
+      const checked = await checkAvailabilityForClient(effectiveBarbershopId, {
         date,
         time: timeHHmm,
         barber_id: barberId,
@@ -4429,7 +4446,7 @@ export async function runAgent(
     const previousAsk = earlierUsers.length >= 2 ? earlierUsers[earlierUsers.length - 2] : "";
     const time = clockForNamedBarber(previousAsk, String(bookingDraft.time ?? ""));
     const serviceIds = bookingDraft.service_ids ?? [];
-    const checked = await aiTools.checkAvailability(effectiveBarbershopId, {
+    const checked = await checkAvailabilityForClient(effectiveBarbershopId, {
       date,
       time,
       barber_id: namedThisTurn.id,
@@ -4458,6 +4475,7 @@ export async function runAgent(
           dateIso: date,
           timeHHmm: time,
           totalPrice: snap.totalPrice || bookingDraft.total_price || 0,
+          planLine: snap.planLine,
           firstName: bookingName ? firstNameFromClientName(bookingName) : undefined,
           todayIso: dateOnlyStr,
         }),
@@ -4867,6 +4885,7 @@ export async function runAgent(
             dateIso: String(bookingDraft.date).slice(0, 10),
             timeHHmm: String(bookingDraft.time).slice(0, 5),
             totalPrice: bookingDraft.total_price ?? 0,
+            planLine: bookingDraft.plan_line,
             firstName: undefined,
             todayIso: dateOnlyStr,
           })
@@ -5082,7 +5101,7 @@ export async function runAgent(
       ...(serviceIds.length === 1 ? { service_id: serviceIds[0] } : { service_ids: serviceIds }),
       ...(movingId ? { exclude_appointment_id: movingId } : {}),
     };
-    const checked = await aiTools.checkAvailability(effectiveBarbershopId, payload);
+    const checked = await checkAvailabilityForClient(effectiveBarbershopId, payload);
     const snap = snapshotCheckAvailability(checked, knownBarberId);
     await persistTool("check_availability", payload, JSON.stringify(checked).slice(0, 4096));
     turnTrace.toolsExecuted.push({ name: "check_availability", ok: Boolean(snap) });
@@ -5126,6 +5145,7 @@ export async function runAgent(
         dateIso: nextDate,
         timeHHmm: nextTime,
         totalPrice: snap.totalPrice ?? bookingDraft.total_price ?? 0,
+        planLine: snap.planLine,
         firstName: bookingName ? firstNameFromClientName(bookingName) : undefined,
         todayIso: dateOnlyStr,
       });
@@ -5205,6 +5225,7 @@ export async function runAgent(
         dateIso: String(bookingDraft.date).slice(0, 10),
         timeHHmm: String(bookingDraft.time).slice(0, 5),
         totalPrice: bookingDraft.total_price ?? 0,
+        planLine: bookingDraft.plan_line,
         firstName: bookingName ? firstNameFromClientName(bookingName) : undefined,
         todayIso: dateOnlyStr,
       });
@@ -5433,7 +5454,7 @@ export async function runAgent(
             args.time = time;
             if (serviceIds?.length) args.service_ids = serviceIds;
             if (barberId) args.barber_id = barberId;
-            return aiTools.checkAvailability(currentBarbershopId, {
+            return checkAvailabilityForClient(currentBarbershopId, {
               date,
               time,
               after_time: bookingDraft.after_time
@@ -6055,7 +6076,7 @@ export async function runAgent(
       !lastCheckThisTurn &&
       !turnTrace.toolsExecuted.some((tool) => tool.name === "check_availability")
     ) {
-      const checked = await aiTools.checkAvailability(effectiveBarbershopId, {
+      const checked = await checkAvailabilityForClient(effectiveBarbershopId, {
         date: forcedSlot.date,
         time: forcedSlot.time,
         barber_id: forcedSlot.barberId,
@@ -6108,6 +6129,7 @@ export async function runAgent(
               dateIso: lastCheckThisTurn.date,
               timeHHmm: lastCheckThisTurn.time,
               totalPrice: lastCheckThisTurn.totalPrice,
+              planLine: lastCheckThisTurn.planLine,
               timeZone,
               firstName: clientName ? firstNameFromClientName(clientName) : undefined,
               todayIso: dateOnlyStr,

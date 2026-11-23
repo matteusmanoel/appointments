@@ -1971,9 +1971,23 @@ export default function Agendamentos() {
                                   ? "Cancelado"
                                   : "Faltou"}
                         </span>
-                        <span className="font-medium text-foreground">
-                          R$ {Number(apt.price).toFixed(2)}
-                        </span>
+                        {apt.covered_by_plan ? (
+                          <span className="flex items-center gap-1.5">
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                              Plano
+                            </span>
+                            {Number(apt.list_price ?? 0) > Number(apt.price) && (
+                              <span className="text-xs text-muted-foreground line-through">
+                                R$ {Number(apt.list_price).toFixed(2)}
+                              </span>
+                            )}
+                            <span className="font-medium text-foreground">R$ {Number(apt.price).toFixed(2)}</span>
+                          </span>
+                        ) : (
+                          <span className="font-medium text-foreground">
+                            R$ {Number(apt.price).toFixed(2)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}

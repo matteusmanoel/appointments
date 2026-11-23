@@ -2,7 +2,7 @@
  * Cenários golden do agente (Layer 2). Importados pelo teste e pelo simulate:compare.
  */
 import { pool } from "../../../db.js";
-import type { GoldenScenario } from "./runner.js";
+import type { Contract, GoldenFixture, GoldenScenario, GoldenTurn } from "./runner.js";
 
 export const SCENARIOS: GoldenScenario[] = [
   {
@@ -1207,4 +1207,127 @@ export const SCENARIOS: GoldenScenario[] = [
       },
     ],
   },
+  // ── Clube de assinatura (ADR 0006): o resumo sai com o valor do plano e o Texto de ação fixo. ──
+  ...planScenarios(),
 ];
+
+/**
+ * Assina o cliente do cenário num plano "Clube" que cobre só `serviceKey`, com `quantity` por ciclo
+ * (null = ilimitado). O ciclo atual vai até daqui a 20 dias, então amanhã cai nele.
+ */
+async function subscribeGoldenClient(
+  fx: GoldenFixture,
+  opts: { serviceKey: keyof GoldenFixture["services"]; quantity: number | null; usedToday?: number; overdueDays?: number },
+): Promise<void> {
+  if (!fx.clientId) throw new Error("golden plan scenario needs a stored client");
+  const plan = await pool.query<{ id: string }>(
+    `INSERT INTO public.barbershop_plans (barbershop_id, name, price, billing_cycle, is_active)
+     VALUES ($1, 'Clube', 120, 'monthly', true) RETURNING id`,
+    [fx.barbershopId],
+  );
+  const planId = plan.rows[0]!.id;
+  await pool.query(
+    `INSERT INTO public.barbershop_plan_items (plan_id, service_id, quantity_per_cycle) VALUES ($1, $2, $3)`,
+    [planId, fx.services[opts.serviceKey], opts.quantity],
+  );
+  const sub = await pool.query<{ id: string }>(
+    `INSERT INTO public.client_plan_subscriptions
+       (barbershop_id, client_id, plan_id, billing_day, next_billing_date, status, started_at)
+     VALUES ($1, $2, $3, 1, $4::date + 20, 'active', now() - interval '40 days') RETURNING id`,
+    [fx.barbershopId, fx.clientId, planId, fx.todayIso],
+  );
+  const subscriptionId = sub.rows[0]!.id;
+  for (let i = 0; i < (opts.usedToday ?? 0); i++) {
+    const appt = await pool.query<{ id: string }>(
+      `INSERT INTO public.appointments
+         (barbershop_id, client_id, barber_id, service_id, scheduled_date, scheduled_time, duration_minutes, price, commission_amount, status)
+       VALUES ($1, $2, $3, $4, $5::date, ($6::int * interval '1 hour' + time '07:00'), 30, 0, 20, 'completed') RETURNING id`,
+      [fx.barbershopId, fx.clientId, fx.barbers.eduardo, fx.services[opts.serviceKey], fx.todayIso, i],
+    );
+    await pool.query(
+      `INSERT INTO public.appointment_services
+         (appointment_id, service_id, price, list_price, duration_minutes, service_name, position, covered_by_plan, plan_subscription_id)
+       VALUES ($1, $2, 0, 55, 30, 'Coberto', 0, true, $3)`,
+      [appt.rows[0]!.id, fx.services[opts.serviceKey], subscriptionId],
+    );
+  }
+  if (opts.overdueDays != null) {
+    await pool.query(
+      `INSERT INTO public.plan_pix_charges (subscription_id, barbershop_id, amount, due_date, status)
+       VALUES ($1, $2, 120, $3::date - $4::int, 'sent')`,
+      [subscriptionId, fx.barbershopId, fx.todayIso, opts.overdueDays],
+    );
+  }
+}
+
+function planBookingTurn(contracts: (fx: GoldenFixture) => Contract[]): GoldenTurn {
+  return {
+    user: "Mateus, quero corte e barba com o Lucas amanhã às 15h",
+    llm: (fx) => [
+      {
+        tool: "check_availability",
+        args: {
+          date: fx.tomorrowIso,
+          time: "15:00",
+          barber_id: fx.barbers.lucas,
+          service_ids: [fx.services.corteBarba],
+        },
+      },
+    ],
+    contracts: (fx) => [
+      { kind: "tools_executed", equals: [{ name: "check_availability", ok: true }] },
+      { kind: "draft_status", equals: "offered" },
+      ...contracts(fx),
+    ],
+  };
+}
+
+function planScenarios(): GoldenScenario[] {
+  return [
+    {
+      id: "plan_covers_booking_with_balance",
+      client: { name: "Mateus" },
+      prepare: (fx) => subscribeGoldenClient(fx, { serviceKey: "corteBarba", quantity: 2 }),
+      turns: [
+        planBookingTurn(() => [
+          { kind: "reply_includes", value: "0,00" },
+          { kind: "reply_includes", value: "Coberto pelo plano Clube (Corte e Barba: resta 1 no ciclo)." },
+          { kind: "draft_total_price", equals: 0 },
+        ]),
+      ],
+    },
+    {
+      id: "plan_quota_exhausted_charges_list_price",
+      client: { name: "Mateus" },
+      prepare: (fx) => subscribeGoldenClient(fx, { serviceKey: "corteBarba", quantity: 1, usedToday: 1 }),
+      turns: [
+        planBookingTurn(() => [
+          { kind: "reply_includes", value: "Você já usou o que o plano cobre neste ciclo" },
+          { kind: "reply_excludes", value: "Coberto pelo plano" },
+        ]),
+      ],
+    },
+    {
+      id: "plan_overdue_suspends_benefit",
+      client: { name: "Mateus" },
+      prepare: (fx) => subscribeGoldenClient(fx, { serviceKey: "corteBarba", quantity: null, overdueDays: 12 }),
+      turns: [
+        planBookingTurn(() => [
+          { kind: "reply_includes", value: "Seu plano está com a mensalidade em aberto" },
+          { kind: "reply_excludes", value: "Coberto pelo plano" },
+        ]),
+      ],
+    },
+    {
+      id: "plan_does_not_cover_other_service",
+      client: { name: "Mateus" },
+      prepare: (fx) => subscribeGoldenClient(fx, { serviceKey: "barba", quantity: null }),
+      turns: [
+        planBookingTurn(() => [
+          { kind: "reply_excludes", value: "plano" },
+          { kind: "reply_excludes", value: "0,00" },
+        ]),
+      ],
+    },
+  ];
+}

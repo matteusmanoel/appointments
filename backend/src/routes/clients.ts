@@ -196,7 +196,8 @@ clientsRouter.get("/:id/appointments", async (req: Request, res: Response): Prom
           JOIN public.services s ON s.id = aps.service_id
           WHERE aps.appointment_id = a.id),
          '[]'::jsonb
-       ) AS service_names
+       ) AS service_names,
+       (SELECT bool_or(aps.covered_by_plan) FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS covered_by_plan
      FROM public.appointments a
      LEFT JOIN public.barbers b ON b.id = a.barber_id
      WHERE a.client_id = $1 AND a.barbershop_id = ANY($2::uuid[])

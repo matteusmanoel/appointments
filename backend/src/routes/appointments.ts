@@ -1,6 +1,7 @@
 import { isLockTimeout, LOCK_BUSY_MESSAGE, lockBarberDay } from "../lib/booking-lock.js";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
+import { applyPlanCoverage } from "../agenda/plan-coverage.js";
 import { pool } from "../db.js";
 import { requireJwt, getBarbershopId, getBarbershopScope } from "../middleware/auth.js";
 import {
@@ -103,7 +104,9 @@ appointmentsRouter.get("/", async (req: Request, res: Response): Promise<void> =
            b.name AS barber_name,
            ${isAll ? "bs.name AS barbershop_name," : ""}
            (SELECT COALESCE(array_agg(aps.service_id ORDER BY aps.position), ARRAY[]::uuid[]) FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS service_ids,
-           (SELECT COALESCE(array_agg(COALESCE(aps.service_name, s.name) ORDER BY aps.position), ARRAY[]::text[]) FROM public.appointment_services aps LEFT JOIN public.services s ON s.id = aps.service_id WHERE aps.appointment_id = a.id) AS service_names
+           (SELECT COALESCE(array_agg(COALESCE(aps.service_name, s.name) ORDER BY aps.position), ARRAY[]::text[]) FROM public.appointment_services aps LEFT JOIN public.services s ON s.id = aps.service_id WHERE aps.appointment_id = a.id) AS service_names,
+           (SELECT bool_or(aps.covered_by_plan) FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS covered_by_plan,
+           (SELECT sum(COALESCE(aps.list_price, aps.price)) FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS list_price
     FROM public.appointments a
     JOIN public.clients c ON c.id = a.client_id
     JOIN public.barbers b ON b.id = a.barber_id
@@ -250,6 +253,14 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
          VALUES ($1, $2, $3, $4, $5, $6)`,
         [appointment.id, s.service_id, s.price, s.duration_minutes, s.name || null, pos]
       );
+    }
+    const coverage = await applyPlanCoverage(client, appointment.id);
+    if (coverage?.some((c) => c.covered)) {
+      const priced = await client.query(
+        "SELECT price, commission_amount FROM public.appointments WHERE id = $1",
+        [appointment.id]
+      );
+      Object.assign(appointment, priced.rows[0]);
     }
     await client.query("COMMIT");
     const serviceIdsArr = snapshots.map((s) => s.service_id);
@@ -531,6 +542,10 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
           `UPDATE public.appointments SET ${updates.join(", ")}, updated_at = now() WHERE id = $${idPos} AND barbershop_id = $${idPos + 1}`,
           values
         );
+      }
+      // Plano (ADR 0006): serviços, data ou reativação mudam a cobertura. Preço digitado pelo operador manda.
+      if ((pendingServices || movesSlot || reactivates) && parsed.data.price === undefined) {
+        await applyPlanCoverage(tx, req.params.id);
       }
       await tx.query("COMMIT");
       committed = true;

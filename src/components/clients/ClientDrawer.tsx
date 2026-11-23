@@ -26,7 +26,7 @@ import {
   Brain,
   Scissors,
 } from "lucide-react";
-import { clientsApi, whatsappApi, type Client, type ClientMemory } from "@/lib/api";
+import { clientsApi, plansApi, whatsappApi, type Client, type ClientMemory, type ClientPlanBalance } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
@@ -417,6 +417,13 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
     staleTime: 60 * 1000,
   });
 
+  const { data: planBalances = [] } = useQuery({
+    queryKey: ["client-plan-balance", client?.id],
+    queryFn: () => plansApi.clientBalance(client!.id),
+    enabled: !!client,
+    staleTime: 60 * 1000,
+  });
+
   const recentAppointment = appointments[0] ?? null;
   const upcomingAppointment = appointments.find(
     (a) => (a.status === "confirmed" || a.status === "pending") && a.scheduled_date >= new Date().toISOString().slice(0, 10)
@@ -562,6 +569,7 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
 
               {/* Appointments tab */}
               <TabsContent value="appointments" className="mt-4">
+                {planBalances.length > 0 && <PlanBalanceCard balances={planBalances} />}
                 {loadingAppointments && (
                   <div className="space-y-2">
                     {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}
@@ -588,7 +596,12 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{a.barber_name ?? "—"}</span>
+                          <span className="flex items-center gap-1.5">
+                            {a.barber_name ?? "—"}
+                            {a.covered_by_plan && (
+                              <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Plano</span>
+                            )}
+                          </span>
                           {a.price != null && a.price > 0 && (
                             <span className="flex items-center gap-0.5">
                               <DollarSign className="w-3 h-3" />
@@ -618,5 +631,40 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function PlanBalanceCard({ balances }: { balances: ClientPlanBalance[] }) {
+  const fmt = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+  return (
+    <div className="mb-3 space-y-2">
+      {balances.map((b) => (
+        <div key={b.subscription_id} className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Plano {b.plan_name}</p>
+            <span className="text-xs text-muted-foreground">
+              ciclo {fmt(b.cycle_start)} a {fmt(b.cycle_end)}
+            </span>
+          </div>
+          {b.suspended_overdue && (
+            <p className="mb-1 text-xs text-destructive">
+              Mensalidade em aberto desde {b.oldest_open_due_date ? fmt(b.oldest_open_due_date) : "—"}: benefício suspenso até a baixa.
+            </p>
+          )}
+          <ul className="space-y-0.5 text-xs">
+            {b.items.map((i) => (
+              <li key={i.service_id} className="flex justify-between gap-2">
+                <span>{i.service_name}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {i.quantity_per_cycle == null
+                    ? `${i.used} usado${i.used !== 1 ? "s" : ""} · ilimitado`
+                    : `${i.used}/${i.quantity_per_cycle} usado${i.used !== 1 ? "s" : ""}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }

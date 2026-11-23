@@ -1,3 +1,9 @@
+import {
+  applyPlanCoverage,
+  composePlanCoverageLine,
+  previewPlanCoverage,
+  summarizeCoverage,
+} from "../agenda/plan-coverage.js";
 import { pool } from "../db.js";
 import { isLockTimeout, lockBarberDay } from "../lib/booking-lock.js";
 import { validateUuidIds, isValidUuid } from "../lib/uuid.js";
@@ -215,7 +221,73 @@ async function getNowInBarbershopTz(
   return { todayStr, nowMins: Number.isFinite(nowMins) ? nowMins : 0 };
 }
 
+type CheckAvailabilityParams = Parameters<typeof checkAvailabilityCore>[1] & {
+  /** Telefone do cliente da conversa: o valor sai já com o plano dele (ADR 0006). */
+  client_phone?: string;
+};
+
+/**
+ * Disponibilidade + preço do cliente. Com client_phone, total_price é o que ele paga
+ * (itens do plano saem a 0), list_total_price o de tabela e plan_line o Texto de ação do plano.
+ */
 export async function checkAvailability(
+  barbershopId: string,
+  params: CheckAvailabilityParams,
+): Promise<unknown> {
+  const { client_phone, ...core } = params;
+  const result = await checkAvailabilityCore(barbershopId, core);
+  if (!client_phone || !result || typeof result !== "object" || "error" in result) return result;
+  try {
+    return await withPlanCoverage(barbershopId, client_phone, result as Record<string, unknown>, core.exclude_appointment_id);
+  } catch (e) {
+    console.error("[tools] plan coverage preview:", e instanceof Error ? e.message : e);
+    return result;
+  }
+}
+
+async function withPlanCoverage(
+  barbershopId: string,
+  clientPhone: string,
+  result: Record<string, unknown>,
+  excludeAppointmentId?: string,
+): Promise<Record<string, unknown>> {
+  const phone = canonicalClientPhone(clientPhone);
+  const date = typeof result.date === "string" ? result.date : "";
+  const services = Array.isArray(result.services)
+    ? (result.services as Array<{ service_id?: string; name?: string; price?: number }>)
+    : [];
+  if (!phone || !/^\d{4}-\d{2}-\d{2}$/.test(date) || services.length === 0) return result;
+  const client = await pool.query<{ id: string }>(
+    `SELECT id FROM public.clients
+     WHERE barbershop_id = $1 AND regexp_replace(phone, '[^0-9]', '', 'g') = ANY($2::text[])
+     ORDER BY created_at ASC LIMIT 1`,
+    [barbershopId, brPhoneMatchKeys(phone)],
+  );
+  const clientId = client.rows[0]?.id;
+  if (!clientId) return result;
+  const { todayStr } = await getNowInBarbershopTz(barbershopId);
+  const coverage = await previewPlanCoverage(pool, {
+    barbershopId,
+    clientId,
+    date,
+    items: services.map((s) => ({ service_id: String(s.service_id ?? ""), list_price: Number(s.price ?? 0) })),
+    excludeAppointmentId: excludeAppointmentId && isValidUuid(excludeAppointmentId) ? excludeAppointmentId : null,
+    today: todayStr,
+  });
+  const names = new Map(services.map((s) => [String(s.service_id ?? ""), String(s.name ?? "")]));
+  const line = composePlanCoverageLine(coverage, names);
+  if (!line) return result;
+  const summary = summarizeCoverage(coverage);
+  return {
+    ...result,
+    total_price: summary.charged,
+    ...(summary.anyCovered ? { list_total_price: summary.listTotal } : {}),
+    plan_line: line,
+    plan_coverage: coverage.map((c) => ({ service_id: c.service_id, covered: c.covered, reason: c.reason })),
+  };
+}
+
+async function checkAvailabilityCore(
   barbershopId: string,
   params: {
     date: string;
@@ -1496,6 +1568,7 @@ export async function createAppointment(
         ],
       );
     }
+    const coverage = await applyPlanCoverage(client, appointment.id);
     await client.query("COMMIT");
     void recordAgendaChangeFromAppointment({
       barbershopId,
@@ -1558,10 +1631,16 @@ export async function createAppointment(
           });
       })
       .catch(() => {});
+    const charged = coverage ? coverage.reduce((sum, c) => sum + c.price, 0) : totalPrice;
     return truncateForLlm({
       ...appointment,
-      services: snapshots.map((s) => ({ name: s.name, price: s.price })),
-      total_price: totalPrice,
+      services: snapshots.map((s, idx) => ({
+        name: s.name,
+        price: coverage?.[idx]?.price ?? s.price,
+        ...(coverage?.[idx]?.covered ? { covered_by_plan: true, list_price: s.price } : {}),
+      })),
+      total_price: charged,
+      ...(coverage?.some((c) => c.covered) ? { list_total_price: totalPrice } : {}),
     });
   } catch (e) {
     await client.query("ROLLBACK");
@@ -2062,6 +2141,7 @@ export async function rescheduleAppointmentByAgent(
         );
       }
     }
+    await applyPlanCoverage(txc, appointmentId);
     await txc.query("COMMIT");
   } catch (e) {
     await txc.query("ROLLBACK").catch(() => undefined);
@@ -2300,19 +2380,20 @@ export async function listPlans(barbershopId: string): Promise<unknown> {
       id: string;
       name: string;
       description: string | null;
-      service_ids: string[];
       price: string;
       billing_cycle: string;
-      max_visits: number | null;
-      service_names: unknown;
+      includes: unknown;
     }>(
-      `SELECT p.id, p.name, p.description, p.service_ids, p.price, p.billing_cycle, p.max_visits,
+      `SELECT p.id, p.name, p.description, p.price, p.billing_cycle,
               COALESCE(
-                (SELECT json_agg(s.name ORDER BY s.name)
-                 FROM public.services s
-                 WHERE s.id = ANY(p.service_ids) AND s.barbershop_id = $1),
+                (SELECT json_agg(json_build_object(
+                          'service', s.name,
+                          'per_cycle', COALESCE(i.quantity_per_cycle::text, 'ilimitado')) ORDER BY s.name)
+                 FROM public.barbershop_plan_items i
+                 JOIN public.services s ON s.id = i.service_id AND s.barbershop_id = $1
+                 WHERE i.plan_id = p.id),
                 '[]'::json
-              ) AS service_names
+              ) AS includes
        FROM public.barbershop_plans p
        WHERE p.barbershop_id = $1 AND p.is_active = true
        ORDER BY p.price ASC`,

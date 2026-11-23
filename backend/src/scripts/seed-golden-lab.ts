@@ -127,6 +127,13 @@ async function main(): Promise<void> {
        RETURNING id`,
       [barbershopId, combo.rows[0] ? [combo.rows[0].id] : []],
     );
+    if (combo.rows[0]) {
+      // Cota do plano (ADR 0006): 4 combos por ciclo.
+      await client.query(
+        `INSERT INTO public.barbershop_plan_items (plan_id, service_id, quantity_per_cycle) VALUES ($1, $2, 4)`,
+        [plan.rows[0]!.id, combo.rows[0].id],
+      );
+    }
     const mateus = await client.query<{ id: string }>(
       `INSERT INTO public.clients (barbershop_id, name, phone, name_confirmed)
        VALUES ($1, 'Mateus', $2, true)
