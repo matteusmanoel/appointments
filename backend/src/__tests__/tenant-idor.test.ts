@@ -116,10 +116,10 @@ describe("Isolamento entre tenants (IDOR) em ids de body/query", () => {
     expect((await request(app).get(`/api/services/${A.serviceId}`).set(h)).status).toBe(404);
   });
 
-  it("planos: service_ids de outro tenant → 404 (POST e PUT); assinatura com cliente/plano de outro tenant → 404", async () => {
+  it("planos: serviço de outro tenant nos itens → 404 (POST e PUT); assinatura com cliente/plano de outro tenant → 404", async () => {
     if (!A || !B) return;
-    expect((await post("/api/plans", A.token, { name: "X", price: 10, service_ids: [B.serviceId] })).status).toBe(404);
-    const put = await request(app).put(`/api/plans/${A.planId}`).set("Authorization", `Bearer ${A.token}`).send({ service_ids: [B.serviceId] });
+    expect((await post("/api/plans", A.token, { name: "X", price: 10, items: [{ service_id: B.serviceId, quantity_per_cycle: 1 }] })).status).toBe(404);
+    const put = await request(app).put(`/api/plans/${A.planId}`).set("Authorization", `Bearer ${A.token}`).send({ items: [{ service_id: B.serviceId, quantity_per_cycle: null }] });
     expect(put.status).toBe(404);
     expect((await post("/api/plans/subscriptions", A.token, { client_id: B.clientId, plan_id: A.planId })).status).toBe(404);
     expect((await post("/api/plans/subscriptions", A.token, { client_id: A.clientId, plan_id: B.planId })).status).toBe(404);

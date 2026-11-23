@@ -5119,6 +5119,8 @@ export async function runAgent(
         appointment_id: movingId,
         status: bookingName ? "offered" : "awaiting_name",
       });
+      // O valor do card é o da checagem (com o plano do cliente, ADR 0006), não o de tabela do catálogo.
+      bookingDraft = mergeBookingDraft(bookingDraft, { total_price: snap.totalPrice, plan_line: snap.planLine });
       await saveBookingDraft(conversationId, bookingDraft);
       const nextDate = String(snap.date || date).slice(0, 10);
       const nextTime = (snap.time || timeHHmm).slice(0, 5);

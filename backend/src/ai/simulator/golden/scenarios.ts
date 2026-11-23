@@ -1217,7 +1217,7 @@ export const SCENARIOS: GoldenScenario[] = [
  */
 async function subscribeGoldenClient(
   fx: GoldenFixture,
-  opts: { serviceKey: keyof GoldenFixture["services"]; quantity: number | null; usedToday?: number; overdueDays?: number },
+  opts: { serviceKey: keyof GoldenFixture["services"]; quantity: number | null; usedYesterday?: number; overdueDays?: number },
 ): Promise<void> {
   if (!fx.clientId) throw new Error("golden plan scenario needs a stored client");
   const plan = await pool.query<{ id: string }>(
@@ -1237,17 +1237,17 @@ async function subscribeGoldenClient(
     [fx.barbershopId, fx.clientId, planId, fx.todayIso],
   );
   const subscriptionId = sub.rows[0]!.id;
-  for (let i = 0; i < (opts.usedToday ?? 0); i++) {
+  for (let i = 0; i < (opts.usedYesterday ?? 0); i++) {
     const appt = await pool.query<{ id: string }>(
       `INSERT INTO public.appointments
          (barbershop_id, client_id, barber_id, service_id, scheduled_date, scheduled_time, duration_minutes, price, commission_amount, status)
-       VALUES ($1, $2, $3, $4, $5::date, ($6::int * interval '1 hour' + time '07:00'), 30, 0, 20, 'completed') RETURNING id`,
+       VALUES ($1, $2, $3, $4, $5::date - 1, ($6::int * interval '1 hour' + time '07:00'), 30, 0, 20, 'completed') RETURNING id`,
       [fx.barbershopId, fx.clientId, fx.barbers.eduardo, fx.services[opts.serviceKey], fx.todayIso, i],
     );
     await pool.query(
       `INSERT INTO public.appointment_services
          (appointment_id, service_id, price, list_price, duration_minutes, service_name, position, covered_by_plan, plan_subscription_id)
-       VALUES ($1, $2, 0, 55, 30, 'Coberto', 0, true, $3)`,
+       VALUES ($1, $2, 0, 55, 30, 'Corte e Barba', 0, true, $3)`,
       [appt.rows[0]!.id, fx.services[opts.serviceKey], subscriptionId],
     );
   }
@@ -1299,7 +1299,7 @@ function planScenarios(): GoldenScenario[] {
     {
       id: "plan_quota_exhausted_charges_list_price",
       client: { name: "Mateus" },
-      prepare: (fx) => subscribeGoldenClient(fx, { serviceKey: "corteBarba", quantity: 1, usedToday: 1 }),
+      prepare: (fx) => subscribeGoldenClient(fx, { serviceKey: "corteBarba", quantity: 1, usedYesterday: 1 }),
       turns: [
         planBookingTurn(() => [
           { kind: "reply_includes", value: "Você já usou o que o plano cobre neste ciclo" },
