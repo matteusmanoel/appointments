@@ -255,7 +255,9 @@ publicRouter.post("/appointments/:token/reschedule", manageRateLimit, async (req
       `UPDATE public.appointments SET scheduled_date = $1::date, scheduled_time = $2::time, barber_id = $4, updated_at = now() WHERE id = $3`,
       [scheduled_date, timeNorm, appointment.id, barberId]
     );
-    await applyPlanCoverage(lockConn, appointment.id);
+    // O token sai para quem criou pelo link, que não prova ser o assinante: só mantém ou tira cobertura
+    // que o agendamento já tinha (criado por canal identificado), nunca cria uma nova.
+    await applyPlanCoverage(lockConn, appointment.id, { allowNewCoverage: false });
     await lockConn.query("COMMIT");
   } catch (e) {
     await lockConn.query("ROLLBACK").catch(() => {});
@@ -502,7 +504,8 @@ publicRouter.post("/:slug/appointments", bookingRateLimit, async (req: Request, 
         [appointment.id, s.service_id, s.price, s.duration_minutes, s.name || null, pos]
       );
     }
-    await applyPlanCoverage(conn, appointment.id);
+    // Sem cobertura do plano aqui (ADR 0006): o link público não prova que quem digita o telefone é o
+    // assinante. A cobertura entra por canal identificado (WhatsApp, painel, remarcação pelo token).
     await conn.query("COMMIT");
     res.status(201).json(appointment);
 

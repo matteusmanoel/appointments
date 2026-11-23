@@ -35,10 +35,17 @@ muda. Ela acaba quando o operador dá baixa na cobrança.
 `covered_by_plan` e `plan_subscription_id`. A comissão é o percentual do barbeiro sobre a soma
 dos preços de tabela, coberto ou não.
 
-**Dono único da regra.** `backend/src/agenda/plan-coverage.ts`. Painel, link público, `/tools`
-e IA chamam `applyPlanCoverage` na mesma transação que cria ou remarca. O resumo da IA usa
-`previewPlanCoverage` através de `check_availability` com `client_phone`. A frase sobre o plano
-é Texto de ação fixo (`composePlanCoverageLine`), nunca gerada pelo modelo.
+**Dono único da regra.** `backend/src/agenda/plan-coverage.ts`. Painel, `/tools` e IA chamam
+`applyPlanCoverage` na mesma transação que cria ou remarca. A cota é serializada por cliente com
+`pg_advisory_xact_lock` até o COMMIT. O resumo da IA usa `previewPlanCoverage` através de
+`check_availability` com `client_phone`. A frase sobre o plano é Texto de ação fixo
+(`composePlanCoverageLine`), nunca gerada pelo modelo.
+
+**Só canal identificado dá cobertura.** Painel (operador), IA (telefone de quem escreve no
+WhatsApp) e `/tools` (chave de API) aplicam o plano. O link público não prova que quem digita o
+telefone é o assinante, então o agendamento criado por ele sai sem plano. A remarcação pelo token
+só mantém ou tira uma cobertura que já existia (`allowNewCoverage: false`). O operador pode
+aplicar o plano depois, trocando os serviços ou a data no painel.
 
 **Momento da decisão.** A cobertura é decidida ao criar, remarcar, trocar serviços ou reativar.
 Pagar ou atrasar depois não muda agendamentos já gravados. Preço digitado pelo operador no
@@ -48,8 +55,7 @@ painel prevalece sobre a cobertura.
 
 - Agendamento de quem não é assinante não muda: preço e comissão seguem como gravados.
 - Mudar a cota de um plano vale para os próximos agendamentos.
-- Dois agendamentos simultâneos do mesmo assinante, com barbeiros diferentes, podem usar a
-  mesma última unidade, porque o lock é por barbeiro e dia. É raro; se acontecer, o operador
-  corrige o preço.
+- Assinante que agenda pelo link público vê o preço cheio. O plano vale pelo WhatsApp ou pelo
+  painel.
 - Cartão recorrente (Stripe Connect) é a fase B. Ela vai mudar a origem do "pago", mas não esta
   regra.

@@ -271,14 +271,21 @@ export async function previewPlanCoverage(
 
 /**
  * Recalcula a cobertura de um agendamento já gravado e atualiza itens, preço e comissão.
- * Chamar dentro da transação que cria ou remarca. Itens sem plano antes e depois: nada muda
+ * Chamar dentro da transação que cria ou remarca (o lock por cliente vale até o COMMIT). Itens sem plano antes e depois: nada muda
  * (a comissão de quem não é assinante segue como foi gravada).
  * Comissão: percentual do barbeiro sobre o preço de tabela, coberto ou não.
  */
 export async function applyPlanCoverage(
   db: Queryable,
   appointmentId: string,
-  opts?: { today?: string },
+  opts?: {
+    today?: string;
+    /**
+     * false: só mantém ou tira cobertura que o agendamento já tinha. Para canais que não provam quem é o
+     * cliente (link público): quem criou sem plano não ganha plano remarcando.
+     */
+    allowNewCoverage?: boolean;
+  },
 ): Promise<CoverageItemResult[] | null> {
   const a = await db.query<{
     barbershop_id: string;
@@ -296,6 +303,9 @@ export async function applyPlanCoverage(
   );
   const appt = a.rows[0];
   if (!appt || appt.status === "cancelled") return null;
+  // Serializa a cota por cliente até o fim da transação: dois agendamentos simultâneos
+  // (barbeiros diferentes, locks de dia diferentes) não usam a mesma última unidade.
+  await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('plan-coverage:' || $1::text, 0))`, [appt.client_id]);
   const items = await db.query<{
     id: string;
     service_id: string;
@@ -308,6 +318,8 @@ export async function applyPlanCoverage(
     [appointmentId],
   );
   if (items.rows.length === 0) return null;
+  const wasCovered = items.rows.some((row) => row.covered_by_plan);
+  if (opts?.allowNewCoverage === false && !wasCovered) return null;
   const inputs = items.rows.map((row) => ({
     service_id: row.service_id,
     list_price: Number(row.list_price ?? row.price),
@@ -320,7 +332,6 @@ export async function applyPlanCoverage(
     excludeAppointmentId: appointmentId,
     today: opts?.today,
   });
-  const wasCovered = items.rows.some((row) => row.covered_by_plan);
   const isCovered = results.some((r) => r.covered);
   if (!wasCovered && !isCovered) {
     await db.query(

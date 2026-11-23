@@ -143,6 +143,16 @@ describe("plan coverage (DB)", () => {
     expect(await appt(moving)).toEqual({ price: 50, commission: 25 });
   });
 
+  it("public-link reschedule never grants coverage the booking did not have", async () => {
+    if (!db.up) return;
+    const id = await book("2030-04-10", [corteId]);
+    const res = await applyPlanCoverage(pool, id, { today: "2030-01-05", allowNewCoverage: false });
+    expect(res).toBeNull();
+    expect((await appt(id)).price).toBe(0); // preço gravado pelo helper, sem cobertura marcada
+    const items = await pool.query(`SELECT covered_by_plan FROM public.appointment_services WHERE appointment_id = $1`, [id]);
+    expect(items.rows[0]?.covered_by_plan).toBe(false);
+  });
+
   it("an open charge 10 days past due suspends the benefit", async () => {
     if (!db.up) return;
     await pool.query(
