@@ -3,9 +3,9 @@
 O mesmo código em `infra/production` descreve **staging** e **production**. Não há um segundo root module. O que separa os ambientes:
 
 - `environment` no tfvars: `staging` ou `production` (validation recusa outro valor).
-- State S3 distinto: `backend-staging.hcl` (`staging/terraform.tfstate`) e `backend-production.hcl` (`production/terraform.tfstate`).
+- State S3 distinto: `backend-staging.hcl` (`env/staging/app/terraform.tfstate`, state já aplicado) e `backend-production.hcl` (`production/terraform.tfstate`, key nova). Não há migração: `production/` e `staging/` na raiz do bucket não existem.
 
-`environment` tem que ser o mesmo ambiente do `-backend-config`. O Terraform não cruza os dois sozinho: tfvars de staging com a key de production renomeia ou destrói o que está em produção.
+`environment` tem que ser o mesmo ambiente do `-backend-config`. O Terraform não cruza os dois sozinho: tfvars de um ambiente com a key do outro renomeia ou destrói o que está nesse state.
 
 Desenvolvimento continua só na máquina local.
 
@@ -16,12 +16,12 @@ CloudFormation em `infra/api/` e `infra/static/` é legado da conta antiga (`321
 - Frontend: **Vercel** (`https://navalhia.com`, `www` redireciona para o apex). `enable_static_cdn` default `false`: não cria bucket S3 de site estático nem CloudFront. `true` cria os dois (OAC `navalhia-static-<environment>`).
 - API: Lambda + HTTP API (`us-east-2`), nome `navalhia-<environment>`. Sem domínio próprio, a URL pública dos webhooks é o `api_endpoint` do API Gateway já no primeiro apply (`aws_apigatewayv2_api.http` não depende da Lambda; a integration é que une as duas — não há ciclo). `api_public_url` é só um override opcional.
 - Workers: Lambda + EventBridge (1 min / 5 min / 5 min) + fila SQS do worker de IA. Nomes levam `-<environment>` (`production` ou `staging`).
-- Buckets de artifacts e knowledge: `navalhia-<papel>-<env_short>-<account>`. `env_short` é `prod` em production e `staging` em staging. O bucket estático só existe com `enable_static_cdn=true`, no mesmo padrão.
+- Buckets de artifacts e knowledge: `navalhia-<papel>-<env_short>-<account>`. `env_short` é `prod` em production e `stg` em staging (os buckets de staging já aplicados são `navalhia-artifacts-stg-214976551341` e `navalhia-knowledge-stg-214976551341`). O bucket estático só existe com `enable_static_cdn=true`, no mesmo padrão.
 - Banco: **Supabase Pro** (recriar o projeto; MCP ainda não aponta para NavalhIA) — na prática o alvo atual é Neon (pooler em `DATABASE_URL`, direto em `DATABASE_URL_DIRECT`).
 - WhatsApp: o example de produção usa **`whatsapp_provider=evolution`** (host externo; nada é provisionado aqui). Uazapi continua disponível no código.
-- E-mail: SES `us-east-2`. Com `attach_custom_domains=false` **não** se cria identidade de domínio. `ses_sender_email` (example: `contato@navalhia.com`) cria uma identidade de e-mail com verificação individual. A identidade é o endereço: os dois states não podem criar o mesmo e-mail (o segundo apply falha com AlreadyExists). A conta está em **sandbox**: só destinatários também verificados recebem.
+- E-mail: SES `us-east-2`. Com `attach_custom_domains=false` este módulo **não** cria identidade de domínio. `create_ses_sender_identity` default `true` cria a identidade de e-mail (`ses_sender_email`). No example de produção o flag é `false`: não cria essa identidade e a policy `ses:SendEmail` / `ses:SendRawEmail` usa a identidade de domínio já existente `arn:aws:ses:us-east-2:214976551341:identity/navalhia.com`. A conta está em **sandbox**: só destinatários também verificados recebem.
 - DNS: domínio `navalhia.com` na **Cloudflare** fica para um passo posterior (`attach_custom_domains=true`). Com o flag true, `app_subdomain` / `api_subdomain` têm que diferir entre os ambientes — o domínio customizado é único na conta. Route 53 registrar é bloqueado no Free Plan.
-- Budget: `navalhia-monthly-<environment>`. E-mail em `budget_email` (no example, placeholder `budget-alerts@example.com` — o endereço real fica só no tfvars local). Limite USD 30.
+- Budget: `navalhia-monthly-<environment>` (`navalhia-monthly-production` e `navalhia-monthly-staging`, este último já aplicado). E-mail em `budget_email` (no example, placeholder `budget-alerts@example.com` — o endereço real fica só no tfvars local). Limite USD 30.
 - `NODE_ENV` da Lambda permanece `production` também em staging: outro valor libera caminhos que o backend trata como não-produção.
 - Front de produção: `VITE_NATIVE_AI_UI=false` (esconde Inteligência editável, Atendimento, cérebro, créditos e disparo em massa).
 
@@ -35,10 +35,10 @@ Sufixo da conta nos buckets: `214976551341`. `enable_static_cdn=false` (padrão)
 
 | Recurso | production | staging |
 |---|---|---|
-| State key | `production/terraform.tfstate` | `staging/terraform.tfstate` |
-| S3 artifacts | `navalhia-artifacts-prod-214976551341` | `navalhia-artifacts-staging-214976551341` |
-| S3 knowledge | `navalhia-knowledge-prod-214976551341` | `navalhia-knowledge-staging-214976551341` |
-| S3 static (só com CDN) | `navalhia-static-prod-214976551341` | `navalhia-static-staging-214976551341` |
+| State key | `production/terraform.tfstate` | `env/staging/app/terraform.tfstate` |
+| S3 artifacts | `navalhia-artifacts-prod-214976551341` | `navalhia-artifacts-stg-214976551341` |
+| S3 knowledge | `navalhia-knowledge-prod-214976551341` | `navalhia-knowledge-stg-214976551341` |
+| S3 static (só com CDN) | `navalhia-static-prod-214976551341` | `navalhia-static-stg-214976551341` |
 | OAC (só com CDN) | `navalhia-static-production` | `navalhia-static-staging` |
 | Lambda API | `navalhia-api-production` | `navalhia-api-staging` |
 | Lambda worker AI | `navalhia-worker-ai-production` | `navalhia-worker-ai-staging` |
@@ -111,8 +111,8 @@ terraform init -reconfigure -backend-config=backend-staging.hcl
 
 | Arquivo | key |
 |---|---|
-| `backend-production.hcl` | `production/terraform.tfstate` |
-| `backend-staging.hcl` | `staging/terraform.tfstate` |
+| `backend-production.hcl` | `production/terraform.tfstate` (ainda não existe no bucket; key do primeiro apply de produção) |
+| `backend-staging.hcl` | `env/staging/app/terraform.tfstate` (state real do staging) |
 
 ## 3. Plano
 
@@ -126,47 +126,24 @@ terraform init -reconfigure -backend-config=backend-production.hcl
 terraform plan -var-file=terraform.tfvars
 ```
 
-Sem o bucket de state: `terraform init -backend=false` e plan local. Não aplique esse plano em cima de um state remoto depois sem `init -migrate-state` consciente.
+Sem o bucket de state: `terraform init -backend=false` e plan local. Não aplique esse plano como se fosse o state remoto.
 
-## 4. Migrar o state — inclusive se staging estiver em `production/`
+## 4. State
 
-O backend antigo gravava tudo em `production/terraform.tfstate`. Se esse objeto descreve **staging** (Lambdas `*-staging`, ou o único apply feito foi o de staging), não faça init com `backend-production.hcl` e `environment=production`: o Terraform trata esses recursos como produção e renomeia ou destrói.
+Não há migração de state. As keys `production/terraform.tfstate` e `staging/terraform.tfstate` não existem no bucket `navalhia-tfstate-214976551341`.
 
-Antes do primeiro init do ambiente certo:
-
-1. Copie o objeto. Não apague a origem até o destino estar íntegro.
-
-```bash
-aws s3 cp \
-  s3://navalhia-tfstate-214976551341/production/terraform.tfstate \
-  s3://navalhia-tfstate-214976551341/staging/terraform.tfstate \
-  --profile personal --region us-east-2
-```
-
-2. `terraform init -reconfigure -backend-config=backend-staging.hcl`
-3. `terraform plan` com tfvars de staging. O plano tem que ser pequeno (drift), não uma recriação da conta.
-4. Só então decida a key `production/`: state vazio para um apply novo de produção, ou backup. A origem fica até essa conferência.
-
-Se `production/terraform.tfstate` já for produção de fato, não copie para staging. Staging começa com state vazio.
-
-State local (init com `-backend=false` que chegou a aplicar):
-
-```bash
-cd infra/production
-terraform init -reconfigure -backend-config=backend-production.hcl -migrate-state
-```
-
-Confirme o copy local → S3 na key do ambiente certo. Não delete o state local até o remote estar íntegro. `-migrate-state` manda para a key do `-backend-config` desta init — confira qual hcl está na linha de comando.
+- Staging já foi aplicado a partir de uma cópia local. O objeto é `env/staging/app/terraform.tfstate`. `backend-staging.hcl` aponta para ele. Não copie nem mova esse objeto.
+- Produção ainda não tem state. `backend-production.hcl` usa `production/terraform.tfstate` como key nova, para o primeiro apply de produção.
 
 ## 5. Recuperação de state
 
 1. Listar versões da key do ambiente:
-   - production: `aws s3api list-object-versions --bucket navalhia-tfstate-214976551341 --prefix production/terraform.tfstate --profile personal --region us-east-2`
-   - staging: troque o prefix por `staging/terraform.tfstate`
+   - staging: `aws s3api list-object-versions --bucket navalhia-tfstate-214976551341 --prefix env/staging/app/terraform.tfstate --profile personal --region us-east-2`
+   - production: o prefixo `production/terraform.tfstate` só passa a existir depois do primeiro apply
 2. Restaurar uma versão anterior do objeto.
 3. Lockfile órfão (só se nenhum apply estiver em curso):
-   - `aws s3 rm s3://navalhia-tfstate-214976551341/production/terraform.tfstate.tflock --profile personal --region us-east-2`
-   - staging: `staging/terraform.tfstate.tflock`
+   - staging: `aws s3 rm s3://navalhia-tfstate-214976551341/env/staging/app/terraform.tfstate.tflock --profile personal --region us-east-2`
+   - production, depois que a key existir: `production/terraform.tfstate.tflock`
 
 ## 6. Teardown (não rode agora)
 
@@ -192,7 +169,7 @@ O que usar no lugar:
 - `app_public_url` = `https://navalhia.com` em produção (vira `APP_URL`).
 - Webhooks (`UAZAPI_WEBHOOK_PUBLIC_URL` / `EVOLUTION_WEBHOOK_PUBLIC_URL`) usam `aws_apigatewayv2_api.http.api_endpoint` no 1º apply. `api_public_url` só como override. Sem isso, com a URL dedicada vazia, `evolutionWebhookUrl()` cai em `APP_URL` (a origem Vercel).
 - `cors_origin` não pode ser vazio (validation). Example de produção: `https://navalhia.com,https://www.navalhia.com`. Com `enable_static_cdn=true`, depois do 1º apply acrescente `,https://<output cloudfront_domain>`.
-- `ses_sender_email`: **sem default e obrigatória** com `attach_custom_domains=false` (o plan recusa vazio). Example: `contato@navalhia.com`. Cria `aws_sesv2_email_identity.sender`; `FROM_EMAIL` é esse endereço. Verifique o link no inbox. Staging que for usar o mesmo endereço não deve criar a identidade de novo.
+- `ses_sender_email`: **sem default e obrigatória** com `attach_custom_domains=false` (o plan recusa vazio). Example: `contato@navalhia.com`. Vira `FROM_EMAIL`. `create_ses_sender_identity=true` (default) cria `aws_sesv2_email_identity.sender`. No example de produção o flag é `false`: essa identidade não é criada e `ses_identity_arns` inclui `arn:aws:ses:us-east-2:214976551341:identity/navalhia.com`.
 - Output `custom_domain_resource_counts` e os `local.*_count` devem ser 0 para ACM / SES de domínio / API domain quando `attach_custom_domains` é false, e `static_cdn` 0 quando `enable_static_cdn` é false. Confira com `terraform console -var-file=terraform.tfvars.example`.
 
 ## Domínio Cloudflare (`navalhia.com`) — passo posterior
@@ -248,7 +225,7 @@ Não entram no git. `terraform.tfvars` está no `.gitignore`. O state S3 é crip
 
 ## Rollback
 
-- Código da API de produção: `aws lambda update-function-code` com o zip anterior em `s3://navalhia-artifacts-prod-214976551341`. Staging: `s3://navalhia-artifacts-staging-214976551341`.
+- Código da API de produção: `aws lambda update-function-code` com o zip anterior em `s3://navalhia-artifacts-prod-214976551341`. Staging: `s3://navalhia-artifacts-stg-214976551341`.
 - Front na Vercel: rollback do deployment. CDN estático, se existir: sync do `dist` anterior + invalidation.
 - Infra: `terraform apply` de um plan gerado a partir de um commit anterior, no `-backend-config` do ambiente certo.
 

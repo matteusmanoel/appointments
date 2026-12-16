@@ -75,7 +75,7 @@ output "ses_dkim_tokens" {
 }
 
 output "ses_sender_identity" {
-  description = "Identidade SES de e-mail criada quando attach_custom_domains=false e ses_sender_email está preenchido. Confirme o link no inbox. Em sandbox, destinatários não verificados ficam pendentes."
+  description = "Identidade SES de e-mail criada quando create_ses_sender_identity=true e attach_custom_domains=false. null quando o SendEmail usa a identidade de domínio já existente."
   value       = try(aws_sesv2_email_identity.sender[0].email_identity, null)
 }
 
@@ -95,14 +95,15 @@ output "webhook_public_urls" {
 output "custom_domain_resource_counts" {
   description = "Contagens esperadas com o flag atual (0 quando attach_custom_domains=false)."
   value = {
-    attach_custom_domains = var.attach_custom_domains
-    enable_static_cdn     = var.enable_static_cdn
-    static_cdn            = local.static_cdn_count
-    acm_cdn               = local.acm_cdn_count
-    acm_api               = local.acm_api_count
-    ses_domain_identity   = local.ses_domain_identity_count
-    ses_sender_identity   = local.ses_sender_identity_count
-    apigw_custom_domain   = local.apigw_custom_domain_count
+    attach_custom_domains      = var.attach_custom_domains
+    enable_static_cdn          = var.enable_static_cdn
+    static_cdn                 = local.static_cdn_count
+    acm_cdn                    = local.acm_cdn_count
+    acm_api                    = local.acm_api_count
+    ses_domain_identity        = local.ses_domain_identity_count
+    ses_sender_identity        = local.ses_sender_identity_count
+    create_ses_sender_identity = var.create_ses_sender_identity
+    apigw_custom_domain        = local.apigw_custom_domain_count
   }
 }
 

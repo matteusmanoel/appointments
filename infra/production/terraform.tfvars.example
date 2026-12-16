@@ -10,10 +10,12 @@ enable_static_cdn       = false
 budget_email            = "budget-alerts@example.com"
 budget_limit_usd        = "30"
 from_email              = "contato@navalhia.com"
-# Sem domínio próprio: identidade SES de e-mail (verificação individual). Sem default.
-# Obrigatória com attach_custom_domains=false — o plan recusa vazio.
-# Em sandbox, só destinatários verificados recebem. Os dois states não podem criar a mesma identidade.
-ses_sender_email        = "contato@navalhia.com"
+# Sem domínio próprio: FROM_EMAIL. Obrigatória com attach_custom_domains=false — o plan recusa vazio.
+# Em sandbox, só destinatários verificados recebem.
+ses_sender_email           = "contato@navalhia.com"
+# Produção não cria a identidade de e-mail. SendEmail usa a identidade de domínio já existente
+# arn:aws:ses:us-east-2:214976551341:identity/navalhia.com. Staging (default da variável) cria a de e-mail.
+create_ses_sender_identity = false
 # Front de produção: navalhia.com (domínio na Vercel, projeto `appointments`; www redireciona para o apex).
 # Vira APP_URL da API (success/return URLs do Stripe, links dos e-mails).
 app_public_url          = "https://navalhia.com"

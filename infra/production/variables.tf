@@ -67,6 +67,12 @@ variable "from_email" {
   default     = "no-reply@navalhia.com"
 }
 
+variable "create_ses_sender_identity" {
+  type        = bool
+  description = "true cria a identidade SES de e-mail (ses_sender_email). false não cria: a policy ses:SendEmail/SendRawEmail usa a identidade de domínio já existente arn:aws:ses:us-east-2:214976551341:identity/navalhia.com."
+  default     = true
+}
+
 variable "ses_sender_email" {
   type        = string
   description = "Identidade SES de e-mail (verificação individual, não de domínio). Sem default. Obrigatória quando attach_custom_domains=false — o plan recusa vazio para não deixar o remetente sem verificação. Com o flag true (identidade de domínio), pode ser vazio. Em sandbox, só destinatários também verificados recebem; os demais ficam pendentes."

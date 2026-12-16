@@ -627,7 +627,8 @@ resource "aws_sesv2_email_identity" "domain" {
   email_identity = var.domain_name
 }
 
-# Sem domínio próprio: identidade de e-mail obrigatória (ses_sender_email), verificação individual (link no inbox).
+# Sem domínio próprio e com create_ses_sender_identity=true: identidade de e-mail (ses_sender_email).
+# false não cria o recurso; o IAM de SendEmail aponta para a identidade de domínio já existente.
 # Em sandbox, e-mail para destinatários não verificados permanece pendente.
 resource "aws_sesv2_email_identity" "sender" {
   count          = local.ses_sender_identity_count
