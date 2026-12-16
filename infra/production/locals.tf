@@ -1,6 +1,8 @@
 locals {
+  # Buckets usam env_short (prod | stg). Lambdas, API, roles e logs usam environment por extenso.
   project     = "navalhia"
-  environment = "production"
+  environment = var.environment
+  env_short   = var.environment == "production" ? "prod" : "stg"
   account_id  = "214976551341"
 
   app_fqdn = "${var.app_subdomain}.${var.domain_name}"
@@ -12,12 +14,24 @@ locals {
 
   # Contagens (iguais aos `count` dos recursos). Use no `terraform console` para provar
   # que, com attach_custom_domains=false, ACM / identidade SES de domínio / domínio da API = 0.
-  acm_cdn_count             = var.attach_custom_domains ? 1 : 0
+  # O certificado do CloudFront só existe se o CDN estático também existir.
+  static_cdn_count          = var.enable_static_cdn ? 1 : 0
+  acm_cdn_count             = var.attach_custom_domains && var.enable_static_cdn ? 1 : 0
   acm_api_count             = var.attach_custom_domains ? 1 : 0
   ses_domain_identity_count = var.attach_custom_domains ? 1 : 0
-  # Com o flag false, ses_sender_email é obrigatório (validation); a identidade de e-mail sempre é criada.
-  ses_sender_identity_count = var.attach_custom_domains ? 0 : 1
+  # Identidade de e-mail só sem domínio customizado e com create_ses_sender_identity.
+  # false: não cria aws_sesv2_email_identity.sender; o SendEmail usa a identidade de domínio já existente.
+  ses_sender_identity_count = var.attach_custom_domains || !var.create_ses_sender_identity ? 0 : 1
   apigw_custom_domain_count = var.attach_custom_domains ? 1 : 0
+
+  # artifacts e knowledge sempre. static só com enable_static_cdn (front na Vercel por padrão).
+  s3_bucket_ids = merge(
+    {
+      artifacts = aws_s3_bucket.artifacts.id
+      knowledge = aws_s3_bucket.knowledge.id
+    },
+    var.enable_static_cdn ? { static = aws_s3_bucket.static[0].id } : {},
+  )
 
   # Sem domínio próprio: APP_URL vem de app_public_url (Vercel). Não cair no FQDN customizado.
   app_url = var.attach_custom_domains ? "https://${local.app_fqdn}" : trimsuffix(var.app_public_url, "/")
@@ -38,11 +52,16 @@ locals {
   # Sem domínio: remetente = identidade de e-mail individual (obrigatória).
   from_email = var.attach_custom_domains ? var.from_email : var.ses_sender_email
 
-  ses_identity_arns = compact(concat(
+  # Identidade de domínio já verificada na conta (não é criada por este state quando o flag é false).
+  # Com os defaults atuais: arn:aws:ses:us-east-2:214976551341:identity/navalhia.com
+  existing_ses_domain_identity_arn = "arn:aws:ses:${var.aws_region}:${local.account_id}:identity/${var.domain_name}"
+
+  ses_identity_arns = distinct(compact(concat(
     local.ses_domain_identity_count == 1 ? [aws_sesv2_email_identity.domain[0].arn] : [],
     local.ses_sender_identity_count == 1 ? [aws_sesv2_email_identity.sender[0].arn] : [],
+    var.create_ses_sender_identity ? [] : [local.existing_ses_domain_identity_arn],
     ["arn:aws:ses:${var.aws_region}:${local.account_id}:identity/${local.from_email}"]
-  ))
+  )))
 
   lambda_functions = ["api", "worker_ai", "worker_scheduled", "worker_knowledge"]
 
@@ -53,6 +72,7 @@ locals {
   lambda_hash     = { for fn, z in local.lambda_zip_real : fn => z != "" ? filebase64sha256(z) : data.archive_file.placeholder.output_base64sha256 }
 
   common_env_base = {
+    # "production" também em staging: outro NODE_ENV libera caminhos que o backend trata como não-prod.
     NODE_ENV                        = "production"
     DATABASE_URL                    = var.database_url
     DATABASE_SSL                    = "true"

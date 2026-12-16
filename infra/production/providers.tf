@@ -24,7 +24,7 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = "appointments"
-      Environment = "production"
+      Environment = var.environment
       ManagedBy   = "terraform"
     }
   }
@@ -42,7 +42,7 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = "appointments"
-      Environment = "production"
+      Environment = var.environment
       ManagedBy   = "terraform"
     }
   }
