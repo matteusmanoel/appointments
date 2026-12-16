@@ -65,9 +65,9 @@ const STEPS = [
 ] as const;
 
 const PLAN_FEATURES: Record<BillingPlan, string[]> = {
-  essential: ["Painel e link de agendamento", "Serviços, barbeiros, horários", "Cliente agenda online 24h"],
-  pro: ["Tudo do Essencial", "Secretária no WhatsApp", "Lembretes 24h e 2h antes", "1 número incluso"],
-  premium: ["Tudo do Profissional", "Tom personalizado da sua barbearia", "Várias unidades", "3 números inclusos"],
+  essential: ["Painel e link de agendamento", "Barbeiros sem limite de cadastro", "Cliente agenda online 24h", "Sem atendente de WhatsApp"],
+  pro: ["Tudo do Essencial", "Atendente de WhatsApp 24h", "Lembretes 24h e 2h antes", "1 número", "3.000 respostas de IA por mês"],
+  premium: ["Tudo do Profissional", "Tom personalizado da sua barbearia", "Várias unidades", "Prioridade no suporte", "1 número por unidade", "6.000 respostas de IA por mês"],
 };
 
 function isValidEmail(value: string): boolean {

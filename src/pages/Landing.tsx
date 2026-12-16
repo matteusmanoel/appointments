@@ -261,7 +261,7 @@ export default function Landing() {
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/30 bg-primary/10 text-[12px] font-mono text-white/70 mb-6">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                Secretária virtual · agenda enquanto você corta
+                Atendente de WhatsApp 24h · agenda enquanto você corta
               </div>
 
               <h1 className="font-display text-4xl md:text-5xl lg:text-[60px] font-bold leading-[1.06] text-white mb-5">
@@ -273,7 +273,7 @@ export default function Landing() {
               </h1>
 
               <p className="text-lg md:text-xl text-white/75 mb-8 max-w-xl leading-relaxed">
-              Sua barbearia precisa girar enquanto você atende. Nossa secretária virtual cuida do WhatsApp, marca horários e gerencia seus clientes — 24 horas por dia, com atendimento padrão e eficiente.
+              Sua barbearia precisa girar enquanto você atende. O atendente de WhatsApp 24h marca horários e gerencia seus clientes, com atendimento padrão e eficiente.
               </p>
 
               <div className="flex flex-col sm:flex-row gap-3 mb-8">
@@ -460,7 +460,7 @@ export default function Landing() {
                   </div>
                   <ul className="space-y-3 text-sm text-white/75">
                     {[
-                      "Secretária virtual atende no WhatsApp 24h",
+                      "Atendente de WhatsApp 24h",
                       "Lembrete automático 24h e 2h antes do horário → cliente não falta",
                       "Cliente agenda sozinho, a qualquer hora",
                       "O sistema sugere quem sumiu; você aprova a mensagem de volta",
@@ -512,7 +512,7 @@ export default function Landing() {
 
                 {[
                   { n: "01", title: "Configure", sub: "Serviços & horários", desc: "Adicione seus serviços, barbeiros e horários disponíveis. Tudo guiado, passo a passo." },
-                  { n: "02", title: "Conecte", sub: "QR no WhatsApp", desc: "Leia o QR code no seu WhatsApp. Em minutos sua secretária virtual está ativa no número." },
+                  { n: "02", title: "Conecte", sub: "QR no WhatsApp", desc: "Leia o QR code no seu WhatsApp. Em minutos o atendente de WhatsApp 24h está ativo no número." },
                   { n: "03", title: "Compartilhe", sub: "Seu link de agendamento", desc: "Manda o link pro seu cliente. Ele agenda sozinho. Você nem precisa olhar o celular." },
                   { n: "04", title: "Apareça", sub: "Só para dar o corte", desc: "A agenda fica cheia. Os clientes são lembrados. Você só aparece para trabalhar." },
                 ].map((step, i) => (
@@ -622,7 +622,7 @@ export default function Landing() {
                     <span className="text-sm text-white/40">/mês</span>
                   </div>
                   <ul className="flex-1 space-y-2 text-sm text-white/55">
-                    {["Painel e link de agendamento", "Serviços, barbeiros, horários", "Cliente agenda online 24h"].map((f) => (
+                    {["Painel e link de agendamento", "Barbeiros sem limite de cadastro", "Cliente agenda online 24h", "Sem atendente de WhatsApp"].map((f) => (
                       <li key={f} className="flex items-center gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary/70" />{f}
                       </li>
@@ -645,7 +645,7 @@ export default function Landing() {
                       <span className="text-sm text-white/40">/mês</span>
                     </div>
                     <ul className="flex-1 space-y-2 text-sm text-white/75">
-                      {["Tudo do Essencial", "Secretária no WhatsApp", "Lembretes 24h e 2h antes", "Reagendar e cancelar pelo WhatsApp", "1 número incluso"].map((f) => (
+                      {["Tudo do Essencial", "Atendente de WhatsApp 24h", "Lembretes 24h e 2h antes", "1 número", "3.000 respostas de IA por mês"].map((f) => (
                         <li key={f} className="flex items-center gap-2">
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" />{f}
                         </li>
@@ -665,7 +665,7 @@ export default function Landing() {
                     <span className="text-sm text-white/40">/mês</span>
                   </div>
                   <ul className="flex-1 space-y-2 text-sm text-white/55">
-                    {["Tudo do Profissional", "Tom personalizado da sua barbearia", "Várias unidades", "Prioridade no suporte", "3 números inclusos"].map((f) => (
+                    {["Tudo do Profissional", "Tom personalizado da sua barbearia", "Várias unidades", "Prioridade no suporte", "1 número por unidade", "6.000 respostas de IA por mês"].map((f) => (
                       <li key={f} className="flex items-center gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-violet-400/70" />{f}
                       </li>
@@ -711,11 +711,11 @@ export default function Landing() {
                 {/* Accordion */}
                 <Accordion type="single" collapsible className="space-y-2.5">
                   {[
-                    ["whatsapp", "Funciona com meu WhatsApp atual?", "Sim. Você conecta escaneando um QR code — funciona igual ao WhatsApp Web. A secretária virtual passa a atender no seu número. Quando quiser, você assume a conversa manualmente. Recomendamos usar um número exclusivo para a barbearia."],
-                    ["setup", "Quanto tempo para ficar pronto?", "A maioria dos barbeiros configura em 15 a 30 minutos: adiciona os serviços, os horários e os barbeiros, gera o link e conecta o WhatsApp. Se travar em alguma etapa, o suporte te ajuda."],
+                    ["whatsapp", "Funciona com meu WhatsApp atual?", "Sim. Você conecta escaneando um QR code — funciona igual ao WhatsApp Web. O atendente de WhatsApp 24h passa a atender no seu número. Quando quiser, você assume a conversa manualmente. Recomendamos usar um número exclusivo para a barbearia."],
+                    ["setup", "Quanto tempo para ficar pronto?", "A maioria dos barbeiros configura em 15 a 30 minutos: adiciona os serviços, os horários e os barbeiros, gera o link e conecta o WhatsApp. Barbeiros sem limite de cadastro. Se travar em alguma etapa, o suporte te ajuda."],
                     ["contract", "Tem contrato ou fidelidade?", "Nenhum. É assinatura mensal. Se um dia não fizer sentido, você cancela sem multa, sem burocracia."],
-                    ["extra-number", "Posso ter mais de um número de WhatsApp?", "Sim. Cada plano inclui 1 número por unidade. Se precisar de um segundo número, é R$ 39/mês — basta entrar em contato com o suporte."],
-                    ["multi-unit", "E se eu tiver mais de uma barbearia?", "Funciona. Cada unidade tem sua própria configuração e seu próprio WhatsApp. Tudo gerenciado numa conta só."],
+                    ["numbers", "Quantos números e respostas entram?", "Cada unidade usa 1 número de WhatsApp. Não vendemos número extra. O Essencial não tem atendente de WhatsApp. O Profissional inclui 3.000 respostas de IA por mês e o Premium 6.000. Lembretes entram nessa conta."],
+                    ["multi-unit", "E se eu tiver mais de uma barbearia?", "Funciona. Cada unidade tem sua própria configuração e 1 número de WhatsApp. Barbeiros sem limite de cadastro. Tudo gerenciado numa conta só."],
                   ].map(([value, question, answer], idx) => (
                     <AccordionItem key={value} value={value} className="rounded-xl border border-white/8 bg-white/[0.02] data-[state=open]:bg-white/[0.04] data-[state=open]:border-primary/20 transition-all">
                       <AccordionTrigger className="px-5 py-4 text-left hover:no-underline">

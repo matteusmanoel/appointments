@@ -182,9 +182,8 @@ export default function Privacidade() {
         </p>
         <p>
           Conta, agenda e conversas ficam enquanto a assinatura estiver ativa, para o serviço funcionar. Depois do
-          encerramento, conservamos o que a obrigação legal de cobrança e a defesa de direitos exigirem, e apagamos ou
-          anonimizamos o restante quando você pedir e a lei permitir. Não há, nesta política, um prazo fixo em dias
-          para apagar o histórico de conversa além dessa regra.
+          encerramento da conta, o histórico de conversas e os dados dos clientes finais são apagados em até 90 dias.
+          Dados fiscais e de cobrança ficam pelo prazo legal.
         </p>
       </section>
 

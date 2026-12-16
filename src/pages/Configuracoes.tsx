@@ -247,6 +247,7 @@ export default function Configuracoes() {
   const [linkCopied, setLinkCopied] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showUnitsUpgradeModal, setShowUnitsUpgradeModal] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
 
   const { profile, refetchProfile, switchBarbershop, logout } = useAuth();
 
@@ -676,6 +677,17 @@ export default function Configuracoes() {
       );
     },
   });
+  const openBillingPortal = async () => {
+    setPortalLoading(true);
+    try {
+      const { url } = await billingApi.createPortalSession();
+      window.location.assign(url);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Não foi possível abrir o portal de assinatura.");
+      setPortalLoading(false);
+    }
+  };
+
   const onSubmitPassword = (values: ChangePasswordValues) => {
     changePasswordMutation.mutate({
       current_password: values.current_password,
@@ -706,6 +718,27 @@ export default function Configuracoes() {
             Gerencie as configurações da sua NavalhIA
           </p>
         </div>
+
+        {profile?.role?.toLowerCase() === "admin" && (
+          <div className="mb-6 flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-semibold text-foreground">Assinatura</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Atualize o cartão ou cancele a renovação. O cancelamento vale no fim do período já pago.
+              </p>
+            </div>
+            <Button
+              type="button"
+              data-testid="manage-subscription"
+              onClick={() => void openBillingPortal()}
+              disabled={portalLoading}
+              className="shrink-0"
+            >
+              <CreditCard className="mr-2 h-4 w-4" />
+              {portalLoading ? "Abrindo..." : "Gerenciar assinatura"}
+            </Button>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           <button

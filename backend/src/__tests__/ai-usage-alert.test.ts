@@ -22,13 +22,13 @@ describe("regra do aviso de uso da IA (pura)", () => {
     expect(aiUsageAlertThresholdPct({ AI_USAGE_ALERT_THRESHOLD_PCT: "90" })).toBe(90);
     for (const bad of ["0", "100", "abc", "-5"]) expect(aiUsageAlertThresholdPct({ AI_USAGE_ALERT_THRESHOLD_PCT: bad })).toBe(80);
   });
-  it("e-mail ao dono só liga com AI_USAGE_OWNER_EMAIL_ENABLED=true (ausente, vazio ou false = desligado)", () => {
-    expect(aiUsageOwnerEmailEnabled({})).toBe(false);
-    expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "" })).toBe(false);
+  it("e-mail ao dono vem ligado; só false/0/off/no desliga", () => {
+    expect(aiUsageOwnerEmailEnabled({})).toBe(true);
+    expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "" })).toBe(true);
     expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "false" })).toBe(false);
     expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "0" })).toBe(false);
     expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "off" })).toBe(false);
-    expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "yes" })).toBe(false);
+    expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "no" })).toBe(false);
     expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: "true" })).toBe(true);
     expect(aiUsageOwnerEmailEnabled({ AI_USAGE_OWNER_EMAIL_ENABLED: " True " })).toBe(true);
   });

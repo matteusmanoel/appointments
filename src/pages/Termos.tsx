@@ -56,26 +56,26 @@ export default function Termos() {
           <li>
             {planLine(
               "essential",
-              "Painel, link de agendamento e agenda online. Este plano não inclui o atendente de WhatsApp.",
+              "Painel, link de agendamento e agenda online. Barbeiros sem limite de cadastro. Este plano não inclui o atendente de WhatsApp.",
             )}
           </li>
           <li>
             {planLine(
               "pro",
-              "Inclui o atendente no WhatsApp, lembretes 24h e 2h antes e 1 número.",
+              "Inclui o atendente de WhatsApp 24h, lembretes 24h e 2h antes, 1 número e 3.000 respostas de IA por mês.",
             )}
           </li>
           <li>
             {planLine(
               "premium",
-              "Inclui tom personalizado, várias unidades, prioridade no suporte dentro do mesmo horário e 3 números.",
+              "Inclui tom personalizado, várias unidades, prioridade no suporte dentro do mesmo horário, 1 número por unidade e 6.000 respostas de IA por mês.",
             )}
           </li>
         </ul>
         <p>
-          Número adicional de WhatsApp, quando a contratação oferecer, custa R$ 39 por mês por número, somado à
-          assinatura. Não há prazo mínimo de permanência nem multa de fidelidade. O preço cobrado é o exibido no
-          checkout no momento do pagamento. Impostos, quando devidos, seguem a legislação.
+          Cada unidade aceita uma conexão de WhatsApp. Não há número extra à venda. Lembretes enviados pelo atendente
+          entram na conta de respostas do mês. Não há prazo mínimo de permanência nem multa de fidelidade. O preço
+          cobrado é o exibido no checkout no momento do pagamento. Impostos, quando devidos, seguem a legislação.
         </p>
       </section>
 

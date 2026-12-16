@@ -44,16 +44,17 @@ describe("páginas legais publicadas", () => {
 
   it("os termos descrevem os três planos, o aviso do WhatsApp e o foro do consumidor", () => {
     const text = textOf(<Termos />);
-    for (const term of ["R$ 147/mês", "R$ 297/mês", "R$ 449/mês", "R$ 39", "não possui integração oficial", "domicílio do consumidor", "16 de dezembro de 2026"]) {
+    for (const term of ["R$ 147/mês", "R$ 297/mês", "R$ 449/mês", "3.000 respostas", "6.000 respostas", "não possui integração oficial", "domicílio do consumidor", "16 de dezembro de 2026"]) {
       expect(text).toContain(term);
     }
     expect(screen.getByRole("link", { name: "Política de Cancelamento e Reembolso" }).getAttribute("href")).toBe("/cancelamento");
+    expect(text).not.toContain("R$ 39");
     for (const banned of FORBIDDEN) expect(text).not.toContain(banned);
   });
 
   it("o cancelamento traz os 7 dias do CDC e o portal do Stripe, sem reembolso proporcional inventado", () => {
     const text = textOf(<Cancelamento />);
-    for (const term of ["7 dias", "art. 49", "Stripe", "Adicionar novo número", "não é devolvido em parte", "(45) 98843-2998"]) {
+    for (const term of ["7 dias", "art. 49", "Stripe", "Gerenciar assinatura", "não é devolvido em parte", "(45) 98843-2998"]) {
       expect(text).toContain(term);
     }
     const links = screen.getAllByRole("link", { name: /WhatsApp \(45\) 98843-2998/ });

@@ -42,15 +42,14 @@ export default function Cancelamento() {
         <p>Dá para cancelar de dois jeitos:</p>
         <ul className="list-disc space-y-1 pl-6">
           <li>
-            No portal de cobrança do Stripe. O administrador abre esse portal no painel, em Integrações, pelo botão
-            «Adicionar novo número», quando o WhatsApp da conta está conectado. No portal também é possível atualizar o
-            cartão. O cancelamento feito lá impede a próxima cobrança. O acesso do período já pago segue até o fim
-            desse período.
+            No portal de cobrança do Stripe. O administrador abre esse portal em Configurações, no botão «Gerenciar
+            assinatura», em qualquer plano, sem precisar ter o WhatsApp conectado. No portal também é possível atualizar
+            o cartão. O cancelamento feito lá impede a próxima cobrança e o acesso do período já pago segue até o fim
+            desse período. O portal devolve você para Configurações.
           </li>
           <li>
-            Pelo WhatsApp ou e-mail de suporte, em qualquer plano, inclusive o Essencial e quando o botão do portal não
-            aparecer. O pedido feito nesses canais tem o mesmo efeito: a renovação é encerrada no Stripe e o acesso do
-            período já pago segue até o fim dele.
+            Pelo WhatsApp ou e-mail de suporte. O pedido feito nesses canais tem o mesmo efeito: a renovação é
+            encerrada no Stripe e o acesso do período já pago segue até o fim dele. Não há reembolso proporcional.
           </li>
         </ul>
       </section>
