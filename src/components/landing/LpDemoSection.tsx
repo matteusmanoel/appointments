@@ -114,7 +114,7 @@ const CENARIOS: Record<string, Cenario> = {
     ],
     backstage: {
       lembrete_24h: { icon: "🔔", text: "Lembrete 24h antes enviado automaticamente" },
-      confirmado: { icon: "✅", text: "Carlos confirmou presença · no-show evitado" },
+      confirmado: { icon: "✅", text: "Carlos confirmou presença · falta evitada" },
       lembrete_2h: { icon: "🔔", text: "Lembrete 2h antes enviado automaticamente" },
     },
     painel: {

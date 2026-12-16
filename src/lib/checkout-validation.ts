@@ -1,3 +1,4 @@
+import { SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY } from "./support-contact";
 import { WHATSAPP_RISK_REQUIRED_MESSAGE } from "./whatsapp-risk-notice";
 
 export type CheckoutForm = {
@@ -62,7 +63,7 @@ export function firstInvalidField(errors: Partial<Record<CheckoutField, string>>
 }
 
 export const CHECKOUT_FALLBACK_ERROR =
-  "Não foi possível iniciar o pagamento. Tente de novo ou fale com a gente no WhatsApp.";
+  `Não foi possível iniciar o pagamento. Tente de novo ou fale com a gente no WhatsApp ${SUPPORT_WHATSAPP_DISPLAY}, ${SUPPORT_HOURS_LABEL}.`;
 
 /**
  * Erro do servidor nunca aparece cru ("Internal Server Error", texto em inglês, stack).

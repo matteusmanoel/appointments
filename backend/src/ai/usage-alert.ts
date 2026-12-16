@@ -11,9 +11,11 @@ export function aiUsageAlertEnabled(env: Env = process.env): boolean {
   return true;
 }
 
-/** Liga o e-mail ao dono em 80%, 100% e no teto. PADRÃO DESLIGADO: sem AI_USAGE_OWNER_EMAIL_ENABLED=true nada é enviado. */
+/** Liga o e-mail ao dono em 80%, 100% e no teto. PADRÃO LIGADO. Desliga com AI_USAGE_OWNER_EMAIL_ENABLED=false/0/off/no. */
 export function aiUsageOwnerEmailEnabled(env: Env = process.env): boolean {
-  return (env.AI_USAGE_OWNER_EMAIL_ENABLED ?? "").trim().toLowerCase() === "true";
+  const raw = (env.AI_USAGE_OWNER_EMAIL_ENABLED ?? "").trim().toLowerCase();
+  if (raw === "false" || raw === "0" || raw === "off" || raw === "no") return false;
+  return true;
 }
 
 /** Percentual do limite que dispara o aviso (padrão 80; aceita 1–99). */
@@ -48,7 +50,7 @@ export function resetUsageAlertCacheForTests(): void {
 
 /**
  * Avisa o dono (e-mail do admin) quando o uso mensal da IA chega a AI_USAGE_ALERT_THRESHOLD_PCT% (padrão 80%) do limite.
- * - Flag de e-mail desligada (padrão; AI_USAGE_OWNER_EMAIL_ENABLED diferente de true): retorna "disabled" sem tocar o banco nem enviar nada.
+ * - Flag de e-mail desligada (AI_USAGE_OWNER_EMAIL_ENABLED=false/0/off/no): retorna "disabled" sem tocar o banco nem enviar nada. Ausente, o e-mail fica ligado.
  * - DEDUPE SÓ DEPOIS DO ENVIO: `ai_usage_alerts (barbershop_id, period, threshold_pct)` só recebe a linha quando o e-mail
  *   saiu. Falha do SES, `FROM_EMAIL` ausente (o envio lança) e dono sem e-mail não consomem o aviso do mês: o próximo
  *   turno tenta de novo. Execuções concorrentes são serializadas por advisory lock transacional (segunda = "duplicate").
@@ -71,7 +73,7 @@ export const USAGE_ALERT_KEY_HARD_CAP = 200;
 
 /**
  * Aviso ao dono ao chegar a 100% do limite do plano (e ainda abaixo do teto). Mesmo canal, mesma flag
- * (AI_USAGE_OWNER_EMAIL_ENABLED, desligada por padrão) e mesmo dedupe do aviso de 80%: um por barbearia e por mês.
+ * (AI_USAGE_OWNER_EMAIL_ENABLED, ligada por padrão) e mesmo dedupe do aviso de 80%: um por barbearia e por mês.
  */
 export async function maybeAlertAiUsageLimit(
   params: { barbershopId: string; used: number; limit: number },

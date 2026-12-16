@@ -467,6 +467,8 @@ describe("tracking: rotas excluídas e URL limpa", () => {
     "/app/clientes",
     "/docs",
     "/privacidade",
+    "/termos",
+    "/cancelamento",
     "/qualquer-coisa",
   ])("PageView não dispara em %s", (url) => {
     setConsent("granted");

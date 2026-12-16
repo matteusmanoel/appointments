@@ -6,6 +6,8 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { CheckoutModal } from "@/components/CheckoutModal";
 import { SiteFooter } from "@/components/SiteFooter";
+import { SupportContactLine } from "@/components/SupportContact";
+import { CANCELLATION_PATH, PRIVACY_PATH, TERMS_PATH } from "@/lib/support-contact";
 import {
   Dialog,
   DialogContent,
@@ -88,7 +90,7 @@ export default function Login() {
     "mt-1 h-14 rounded-xl border-white/15 bg-white/5 px-4 text-base text-white placeholder:text-white/30 focus-visible:ring-primary focus-visible:ring-offset-0 md:text-base";
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <div className="absolute inset-0" aria-hidden>
         <img
           src="/lp-hero-bg.jpg"
@@ -99,7 +101,8 @@ export default function Login() {
         <div className="absolute inset-0 bg-gradient-to-r from-background/80 via-transparent to-background/30" />
       </div>
 
-      <div className="relative w-full max-w-sm space-y-8 rounded-2xl border border-white/10 bg-[#101014]/80 p-8 shadow-[0_0_80px_hsl(239_84%_62%/0.18)] backdrop-blur-md">
+      <div className="relative flex flex-1 items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm space-y-8 rounded-2xl border border-white/10 bg-[#101014]/80 p-8 shadow-[0_0_80px_hsl(239_84%_62%/0.18)] backdrop-blur-md">
         <div className="text-center">
           <img
             src="/navalhia-logo-header.png"
@@ -175,7 +178,16 @@ export default function Login() {
               Cadastrar
             </button>
           </p>
+          <p className="text-center text-xs text-white/45">
+            <a href={TERMS_PATH} className="underline underline-offset-4 hover:text-white">Termos de Uso</a>
+            {" · "}
+            <a href={PRIVACY_PATH} className="underline underline-offset-4 hover:text-white">Privacidade</a>
+            {" · "}
+            <a href={CANCELLATION_PATH} className="underline underline-offset-4 hover:text-white">Cancelamento</a>
+          </p>
+          <SupportContactLine className="text-center text-xs text-white/45" />
         </form>
+      </div>
       </div>
 
 
@@ -187,6 +199,7 @@ export default function Login() {
               <DialogTitle className="font-display text-2xl font-bold leading-tight text-white">Definir nova senha</DialogTitle>
               <DialogDescription className="text-sm text-white/55">Escolha uma nova senha (mínimo 8 caracteres). O link só pode ser usado uma vez.</DialogDescription>
             </DialogHeader>
+            <SupportContactLine className="mb-4 text-xs text-white/55" />
             <Label htmlFor="reset-password" className="text-white/80">Nova senha</Label>
             <PasswordInput id="reset-password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} minLength={8} required className={fieldClass} />
             <button
@@ -211,6 +224,7 @@ export default function Login() {
                 Informe o e-mail da conta. Se existir, enviamos um link de uso único para você definir uma nova senha.
               </DialogDescription>
             </DialogHeader>
+            <SupportContactLine className="mb-4 text-xs text-white/55" />
             {isFirstAccess && (
               <div className="mb-5 flex gap-2 rounded-xl border border-primary/30 bg-primary/10 p-3 text-left">
                 <Info className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -252,7 +266,7 @@ export default function Login() {
       </Dialog>
 
       <CheckoutModal open={showCheckout} onOpenChange={setShowCheckout} initialPlan="pro" />
-      <SiteFooter className="absolute inset-x-0 bottom-0 border-t-0 pb-6 md:pb-6" />
+      <SiteFooter className="border-t-0 pb-8 md:pb-8" />
     </div>
   );
 }

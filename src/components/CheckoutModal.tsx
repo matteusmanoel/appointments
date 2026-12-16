@@ -21,7 +21,9 @@ import { formatPhoneAsTyped } from "@/lib/input-masks";
 import { billingApi, barbershopsApi, type BillingPlan } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { BILLING_PLANS } from "@/lib/billing-plans";
+import { CheckoutErrorAlert } from "@/components/CheckoutErrorAlert";
 import { checkoutErrorMessage } from "@/lib/checkout-validation";
+import { CANCELLATION_PATH, PRIVACY_PATH, TERMS_PATH } from "@/lib/support-contact";
 import {
   WHATSAPP_RISK_CHECKBOX_AFTER,
   WHATSAPP_RISK_CHECKBOX_BEFORE,
@@ -63,9 +65,9 @@ const STEPS = [
 ] as const;
 
 const PLAN_FEATURES: Record<BillingPlan, string[]> = {
-  essential: ["Painel e link de agendamento", "Serviços, barbeiros, horários", "Cliente agenda online 24h"],
-  pro: ["Tudo do Essencial", "Secretária no WhatsApp", "Lembretes 24h e 2h antes", "1 número incluso"],
-  premium: ["Tudo do Profissional", "Tom personalizado da sua barbearia", "Várias unidades", "3 números inclusos"],
+  essential: ["Painel e link de agendamento", "Barbeiros sem limite de cadastro", "Cliente agenda online 24h", "Sem atendente de WhatsApp"],
+  pro: ["Tudo do Essencial", "Atendente de WhatsApp 24h", "Lembretes 24h e 2h antes", "1 número", "3.000 respostas de IA por mês"],
+  premium: ["Tudo do Profissional", "Tom personalizado da sua barbearia", "Várias unidades", "Prioridade no suporte", "1 número por unidade", "6.000 respostas de IA por mês"],
 };
 
 function isValidEmail(value: string): boolean {
@@ -534,11 +536,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     {fieldError}
                   </p>
                 )}
-                {error && step.id !== "plan" && (
-                  <p className="mt-2 text-sm text-red-400" role="alert">
-                    {error}
-                  </p>
-                )}
+                {error && step.id !== "plan" && <CheckoutErrorAlert message={error} className="mt-2" />}
               </div>
             </div>
 
@@ -602,9 +600,20 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     {WHATSAPP_RISK_REQUIRED_MESSAGE}
                   </p>
                 )}
-                {error && (
-                  <p className="text-sm text-red-400" role="alert">{error}</p>
-                )}
+                <p className="text-xs text-white/50">
+                  <a href={TERMS_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
+                    Termos de Uso
+                  </a>
+                  {" · "}
+                  <a href={PRIVACY_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
+                    Política de Privacidade
+                  </a>
+                  {" · "}
+                  <a href={CANCELLATION_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
+                    Cancelamento e reembolso
+                  </a>
+                </p>
+                {error && <CheckoutErrorAlert message={error} />}
                 <button
                   type="submit"
                   disabled={loading || !!account?.loading || onCurrentPlan}
