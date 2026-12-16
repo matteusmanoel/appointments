@@ -15,9 +15,8 @@ describe("WhatsApp de suporte e vendas", () => {
     expect(getWhatsAppSupportUrl()).not.toContain("5545988230845");
   });
 
-  it("placeholder e o suporte antigo não substituem o padrão; outro número explícito substitui só a venda", () => {
+  it("placeholder não substitui o padrão; outro número explícito substitui só a venda", () => {
     expect(resolveSalesWhatsAppNumber("5511999999999")).toBe("5545988432998");
-    expect(resolveSalesWhatsAppNumber("5545988230845")).toBe("5545988432998");
     expect(resolveSalesWhatsAppNumber("+55 (45) 98843-2998")).toBe("5545988432998");
     vi.stubEnv("VITE_SALES_WHATSAPP_NUMBER", "5511988887777");
     expect(getWhatsAppSalesUrl()).toContain("https://wa.me/5511988887777");

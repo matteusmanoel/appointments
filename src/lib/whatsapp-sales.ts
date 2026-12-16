@@ -9,8 +9,7 @@ import {
 /**
  * O número vem de `support-contact` (5545988432998).
  * `VITE_SALES_WHATSAPP_NUMBER` só substitui se for outro número de verdade:
- * vazio, 5511999999999 e o suporte antigo 5545988230845 usam o padrão do código,
- * então o botão aparece sem configuração extra.
+ * vazio e 5511999999999 usam o padrão do código, então o botão aparece sem configuração extra.
  */
 export function getWhatsAppSalesUrl(): string {
   const number = resolveSalesWhatsAppNumber(import.meta.env.VITE_SALES_WHATSAPP_NUMBER);

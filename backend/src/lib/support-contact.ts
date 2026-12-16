@@ -7,13 +7,13 @@
  *
  * 5545988432998 também é o telefone da barbearia de laboratório (seed / Evolution).
  * Esse uso fica nos scripts de seed e de teste. Não aponte esses arquivos para cá.
- * 5545988230845 é o chip de cliente do laboratório e o suporte antigo, aposentado.
  */
 
 export const SUPPORT_WHATSAPP_E164 = "5545988432998";
 export const SUPPORT_WHATSAPP_DISPLAY = "(45) 98843-2998";
 export const SUPPORT_HOURS_LABEL = "segunda a sexta, das 7h às 20h (horário de Brasília)";
-export const SUPPORT_EMAIL = "mateusmferreira123@gmail.com";
+/** Contato público. Também é o remetente e o reply-to quando FROM_EMAIL não vem no ambiente. */
+export const SUPPORT_EMAIL = "contato@navalhia.com";
 
 export const SUPPLIER_LEGAL_NAME = "MATEUS MANOEL FERREIRA 07784213921";
 export const SUPPLIER_LEGAL_FORM = "empresário individual";
@@ -35,8 +35,8 @@ export const SALES_WHATSAPP_MESSAGE =
 export const SUPPORT_WHATSAPP_MESSAGE =
   "Olá, vim pelo site da NavalhIA e gostaria de tirar dúvidas.";
 
-/** Vazio, placeholder antigo do exemplo e o suporte aposentado caem no número deste arquivo. */
-const RETIRED_OR_PLACEHOLDER = new Set(["", "5511999999999", "5545988230845"]);
+/** Vazio e o placeholder de exemplo caem no número deste arquivo. */
+const RETIRED_OR_PLACEHOLDER = new Set(["", "5511999999999"]);
 
 export function resolveSalesWhatsAppNumber(raw: string | undefined | null): string {
   const digits = (raw ?? "").replace(/\D/g, "");
@@ -56,5 +56,11 @@ export function supportWhatsAppUrl(message: string = SUPPORT_WHATSAPP_MESSAGE): 
 
 /** Linha única para o texto puro dos e-mails transacionais. */
 export function supportContactPlain(): string {
-  return `Suporte: WhatsApp ${SUPPORT_WHATSAPP_DISPLAY}, ${SUPPORT_HOURS_LABEL}. ${supportWhatsAppUrl()}`;
+  return `Suporte: WhatsApp ${SUPPORT_WHATSAPP_DISPLAY}, ${SUPPORT_HOURS_LABEL}. ${supportWhatsAppUrl()}\nE-mail: ${SUPPORT_EMAIL}`;
+}
+
+/** Remetente dos e-mails transacionais. FROM_EMAIL vazio usa o contato público. */
+export function resolveFromEmail(raw: string | undefined | null): string {
+  const configured = (raw ?? "").trim();
+  return configured || SUPPORT_EMAIL;
 }

@@ -1,5 +1,5 @@
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
-import { SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY, supportContactPlain, supportWhatsAppUrl } from "./support-contact.js";
+import { resolveFromEmail, SUPPORT_EMAIL, SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY, supportContactPlain, supportWhatsAppUrl } from "./support-contact.js";
 
 const ses = new SESClient({ region: process.env.AWS_REGION || "us-east-1" });
 
@@ -93,9 +93,13 @@ function buildEmailLayout(opts: {
 </html>`.trim();
 }
 
+function mailFrom(): string {
+  return resolveFromEmail(process.env.FROM_EMAIL);
+}
+
 function supportEmailHtml(): string {
   const url = supportWhatsAppUrl();
-  return `<p style="margin: 16px 0 0 0;">Suporte: <a href="${escapeHtml(url)}" style="color: ${BRAND.text};">WhatsApp ${escapeHtml(SUPPORT_WHATSAPP_DISPLAY)}</a>, ${escapeHtml(SUPPORT_HOURS_LABEL)}.</p>`;
+  return `<p style="margin: 16px 0 0 0;">Suporte: <a href="${escapeHtml(url)}" style="color: ${BRAND.text};">WhatsApp ${escapeHtml(SUPPORT_WHATSAPP_DISPLAY)}</a>, ${escapeHtml(SUPPORT_HOURS_LABEL)}. E-mail: <a href="mailto:${escapeHtml(SUPPORT_EMAIL)}" style="color: ${BRAND.text};">${escapeHtml(SUPPORT_EMAIL)}</a>.</p>`;
 }
 
 function escapeHtml(s: string): string {
@@ -167,9 +171,8 @@ export function buildAiUsageAlertTexts(params: Pick<AiUsageAlertEmailParams, "ba
 
 /** Aviso ao dono sobre o uso mensal da IA (80%, 100% e teto). Ligado por padrão; false desliga (ver ai/usage-alert.ts). */
 export async function sendAiUsageAlertEmail(params: AiUsageAlertEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
+  const from = mailFrom();
   // Lança (não retorna em silêncio): o aviso do mês só é consumido quando o envio de fato ocorreu.
-  if (!from) throw new Error("FROM_EMAIL ausente: aviso de uso da IA não enviado");
   const settingsUrl = `${ensureNoTrailingSlash(params.appUrl)}/app/configuracoes`;
   const t = buildAiUsageAlertTexts(params);
   const textBody = `Olá,\n\n${t.paragraphs.join("\n\n")}\n\nPlanos: ${settingsUrl}`;
@@ -183,6 +186,7 @@ export async function sendAiUsageAlertEmail(params: AiUsageAlertEmailParams): Pr
   await ses.send(
     new SendEmailCommand({
       Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
       Destination: { ToAddresses: [params.to] },
       Message: {
         Subject: { Data: t.subject },
@@ -201,11 +205,7 @@ export type OnboardingEmailParams = {
 };
 
 export async function sendOnboardingEmail(params: OnboardingEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
-  if (!from) {
-    console.warn("[SES] FROM_EMAIL not set; skipping onboarding email");
-    return;
-  }
+  const from = mailFrom();
   const baseUrl = ensureNoTrailingSlash(params.appUrl);
   const panelUrl = baseUrl;
 
@@ -253,6 +253,7 @@ ${supportContactPlain()}
     await ses.send(
       new SendEmailCommand({
         Source: from,
+        ReplyToAddresses: [SUPPORT_EMAIL],
         Destination: { ToAddresses: [params.to] },
         Message: {
           Subject: { Data: `Acesso ao painel - ${params.barbershopName}` },
@@ -278,8 +279,7 @@ export type PasswordResetEmailParams = {
 };
 
 export async function sendPasswordResetEmail(params: PasswordResetEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
-  if (!from) return;
+  const from = mailFrom();
 
   const baseUrl = ensureNoTrailingSlash(params.appUrl);
   void baseUrl;
@@ -322,6 +322,7 @@ ${supportContactPlain()}
   await ses.send(
     new SendEmailCommand({
       Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
       Destination: { ToAddresses: [params.to] },
       Message: {
         Subject: { Data: "Recuperação de senha - NavalhIA" },
@@ -344,9 +345,8 @@ export type PaymentFailedEmailParams = {
 
 /** Aviso ao dono quando a cobrança da assinatura falha. Só é chamado com BILLING_NOTIFY_PAYMENT_FAILED=true (ver lib/billing-notify.ts). */
 export async function sendPaymentFailedEmail(params: PaymentFailedEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
+  const from = mailFrom();
   // Lança (não retorna em silêncio): quem chama NÃO pode registrar «enviado» (lib/billing-notify.ts reenvia depois).
-  if (!from) throw new Error("FROM_EMAIL ausente: aviso de pagamento não enviado");
   const settingsUrl = `${ensureNoTrailingSlash(params.appUrl)}/app/configuracoes`;
   const until = params.graceEndsAt.toLocaleDateString("pt-BR");
   const textBody = `
@@ -374,6 +374,7 @@ ${supportContactPlain()}
   await ses.send(
     new SendEmailCommand({
       Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
       Destination: { ToAddresses: [params.to] },
       Message: {
         Subject: { Data: "Problema no pagamento da sua assinatura - NavalhIA" },

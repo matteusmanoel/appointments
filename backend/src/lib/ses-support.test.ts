@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const send = vi.hoisted(() =>
-  vi.fn(async (command: { input: { Message: { Body: { Text: { Data: string }; Html: { Data: string } } } } }) => {
+  vi.fn(async (command: {
+    input: {
+      Source: string;
+      ReplyToAddresses?: string[];
+      Message: { Body: { Text: { Data: string }; Html: { Data: string } } };
+    };
+  }) => {
     void command;
     return {};
   }),
@@ -58,9 +64,28 @@ describe("e-mails transacionais levam o suporte novo", () => {
     for (const body of bodies()) {
       expect(body).toContain("(45) 98843-2998");
       expect(body).toContain("https://wa.me/5545988432998");
+      expect(body).toContain("contato@navalhia.com");
       expect(body).toContain("segunda a sexta, das 7h às 20h");
       expect(body).not.toContain("5545988230845");
       expect(body).not.toContain("98823-0845");
+      expect(body).not.toContain("mateusmferreira123@gmail.com");
+      expect(body).not.toContain("mateusmanoelfr@gmail.com");
     }
+    for (const [command] of send.mock.calls) {
+      expect(command.input.Source).toBe("nao-responda@example.test");
+      expect(command.input.ReplyToAddresses).toEqual(["contato@navalhia.com"]);
+    }
+  });
+
+  it("sem FROM_EMAIL o remetente e o reply-to são o contato público", async () => {
+    delete process.env.FROM_EMAIL;
+    await sendPasswordResetEmail({
+      to: "dono@example.test",
+      appUrl: "https://navalhia.com",
+      resetUrl: "https://navalhia.com/login?reset_token=abc",
+    });
+    const [command] = send.mock.calls[0];
+    expect(command.input.Source).toBe("contato@navalhia.com");
+    expect(command.input.ReplyToAddresses).toEqual(["contato@navalhia.com"]);
   });
 });

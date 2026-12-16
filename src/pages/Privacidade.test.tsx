@@ -7,7 +7,7 @@ import Termos from "./Termos";
 import Cancelamento from "./Cancelamento";
 import { SiteFooter } from "@/components/SiteFooter";
 
-const FORBIDDEN = ["RASCUNHO", "98823-0845", "5545988230845", "9949-7215", "navalhia.com.br/termos", "[CNPJ]", "[RAZÃO SOCIAL]"];
+const FORBIDDEN = ["RASCUNHO", "98823-0845", "5545988230845", "9949-7215", "navalhia.com.br/termos", "[CNPJ]", "[RAZÃO SOCIAL]", "mateusmferreira123@gmail.com", "mateusmanoelfr@gmail.com"];
 
 function textOf(ui: ReactElement): string {
   const { container } = render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -20,7 +20,7 @@ describe("páginas legais publicadas", () => {
     for (const term of [
       "MATEUS MANOEL FERREIRA 07784213921",
       "43.317.136/0001-32",
-      "mateusmferreira123@gmail.com",
+      "contato@navalhia.com",
       "(45) 98843-2998",
       "Mateus Manoel Ferreira",
       "16 de dezembro de 2026",
@@ -77,7 +77,7 @@ describe("rodapé do fornecedor", () => {
     const text = screen.getByTestId("site-footer").textContent ?? "";
     expect(text).toContain("43.317.136/0001-32");
     expect(text).toContain("Av. Engenheiro Hildemar Leite Franca, 493");
-    expect(text).toContain("mateusmferreira123@gmail.com");
+    expect(text).toContain("contato@navalhia.com");
     expect(text).not.toContain("9949-7215");
     expect(text).not.toContain("98823-0845");
   });

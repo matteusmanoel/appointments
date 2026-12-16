@@ -18,6 +18,7 @@ import type { BillingPlan } from "@/lib/api";
 import { LoadingState } from "@/components/LoadingState";
 import { CheckoutModal } from "@/components/CheckoutModal";
 import { SiteFooter } from "@/components/SiteFooter";
+import { SUPPORT_EMAIL } from "@/lib/support-contact";
 import { WhatsAppFloatingButton } from "@/components/WhatsAppFloatingButton";
 import { RoiCalculator } from "@/components/landing/RoiCalculator";
 import { StickyCtaBar } from "@/components/landing/StickyCtaBar";
@@ -705,6 +706,12 @@ export default function Landing() {
                   </h2>
                   <p className="text-white/40 text-sm">
                     As cinco respostas que costumam decidir.
+                  </p>
+                  <p className="mt-3 text-sm text-white/50">
+                    E-mail:{" "}
+                    <a href={`mailto:${SUPPORT_EMAIL}`} className="underline underline-offset-4 hover:text-white">
+                      {SUPPORT_EMAIL}
+                    </a>
                   </p>
                 </div>
 
