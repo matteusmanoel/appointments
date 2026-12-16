@@ -11,11 +11,12 @@ data "archive_file" "placeholder" {
 # ---------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "artifacts" {
-  bucket = "${local.project}-artifacts-prod-${local.account_id}"
+  bucket = "${local.project}-artifacts-${local.env_short}-${local.account_id}"
 }
 
 resource "aws_s3_bucket" "static" {
-  bucket = "${local.project}-static-prod-${local.account_id}"
+  count  = local.static_cdn_count
+  bucket = "${local.project}-static-${local.env_short}-${local.account_id}"
 
   lifecycle {
     prevent_destroy = true
@@ -23,7 +24,7 @@ resource "aws_s3_bucket" "static" {
 }
 
 resource "aws_s3_bucket" "knowledge" {
-  bucket = "${local.project}-knowledge-prod-${local.account_id}"
+  bucket = "${local.project}-knowledge-${local.env_short}-${local.account_id}"
 
   lifecycle {
     prevent_destroy = true
@@ -31,11 +32,7 @@ resource "aws_s3_bucket" "knowledge" {
 }
 
 resource "aws_s3_bucket_public_access_block" "all" {
-  for_each = {
-    artifacts = aws_s3_bucket.artifacts.id
-    static    = aws_s3_bucket.static.id
-    knowledge = aws_s3_bucket.knowledge.id
-  }
+  for_each = local.s3_bucket_ids
 
   bucket                  = each.value
   block_public_acls       = true
@@ -45,11 +42,7 @@ resource "aws_s3_bucket_public_access_block" "all" {
 }
 
 resource "aws_s3_bucket_versioning" "all" {
-  for_each = {
-    artifacts = aws_s3_bucket.artifacts.id
-    static    = aws_s3_bucket.static.id
-    knowledge = aws_s3_bucket.knowledge.id
-  }
+  for_each = local.s3_bucket_ids
 
   bucket = each.value
   versioning_configuration {
@@ -58,11 +51,7 @@ resource "aws_s3_bucket_versioning" "all" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "all" {
-  for_each = {
-    artifacts = aws_s3_bucket.artifacts.id
-    static    = aws_s3_bucket.static.id
-    knowledge = aws_s3_bucket.knowledge.id
-  }
+  for_each = local.s3_bucket_ids
 
   bucket = each.value
   rule {
@@ -74,11 +63,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "all" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "all" {
-  for_each = {
-    artifacts = aws_s3_bucket.artifacts.id
-    static    = aws_s3_bucket.static.id
-    knowledge = aws_s3_bucket.knowledge.id
-  }
+  for_each = local.s3_bucket_ids
 
   bucket = each.value
 
@@ -128,6 +113,7 @@ resource "aws_acm_certificate" "api" {
 # ---------------------------------------------------------------------------
 
 resource "aws_cloudfront_origin_access_control" "static" {
+  count                             = local.static_cdn_count
   name                              = "${local.project}-static-${local.environment}"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
@@ -135,17 +121,18 @@ resource "aws_cloudfront_origin_access_control" "static" {
 }
 
 resource "aws_cloudfront_distribution" "app" {
+  count               = local.static_cdn_count
   enabled             = true
   is_ipv6_enabled     = true
-  comment             = "NavalhIA SPA"
+  comment             = "NavalhIA SPA (${local.environment})"
   default_root_object = "index.html"
   price_class         = "PriceClass_All"
   aliases             = local.cdn_aliases
 
   origin {
-    domain_name              = aws_s3_bucket.static.bucket_regional_domain_name
+    domain_name              = aws_s3_bucket.static[0].bucket_regional_domain_name
     origin_id                = "s3-static"
-    origin_access_control_id = aws_cloudfront_origin_access_control.static.id
+    origin_access_control_id = aws_cloudfront_origin_access_control.static[0].id
   }
 
   default_cache_behavior {
@@ -192,7 +179,8 @@ resource "aws_cloudfront_distribution" "app" {
 }
 
 resource "aws_s3_bucket_policy" "static" {
-  bucket = aws_s3_bucket.static.id
+  count  = local.static_cdn_count
+  bucket = aws_s3_bucket.static[0].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -203,15 +191,38 @@ resource "aws_s3_bucket_policy" "static" {
           Service = "cloudfront.amazonaws.com"
         }
         Action   = "s3:GetObject"
-        Resource = "${aws_s3_bucket.static.arn}/*"
+        Resource = "${aws_s3_bucket.static[0].arn}/*"
         Condition = {
           StringEquals = {
-            "AWS:SourceArn" = aws_cloudfront_distribution.app.arn
+            "AWS:SourceArn" = aws_cloudfront_distribution.app[0].arn
           }
         }
       }
     ]
   })
+}
+
+# Endereços sem índice → [0] ao introduzir count em enable_static_cdn.
+# Com o flag false o destino não existe na config: o plan destrói o que estiver no state.
+# O bucket static tem prevent_destroy, então um state antigo não some sem decisão explícita.
+moved {
+  from = aws_s3_bucket.static
+  to   = aws_s3_bucket.static[0]
+}
+
+moved {
+  from = aws_cloudfront_origin_access_control.static
+  to   = aws_cloudfront_origin_access_control.static[0]
+}
+
+moved {
+  from = aws_cloudfront_distribution.app
+  to   = aws_cloudfront_distribution.app[0]
+}
+
+moved {
+  from = aws_s3_bucket_policy.static
+  to   = aws_s3_bucket_policy.static[0]
 }
 
 # ---------------------------------------------------------------------------
@@ -275,9 +286,10 @@ resource "aws_iam_role_policy" "api" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = aws_cloudwatch_log_group.api.arn
+        Effect = "Allow"
+        Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        # PutLogEvents autoriza o log stream, não o ARN do grupo. Sem :* a Lambda não grava.
+        Resource = "${aws_cloudwatch_log_group.api.arn}:*"
       },
       {
         Effect   = "Allow"
@@ -308,7 +320,7 @@ resource "aws_iam_role_policy" "worker_ai" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-      Resource = aws_cloudwatch_log_group.worker_ai.arn
+      Resource = "${aws_cloudwatch_log_group.worker_ai.arn}:*"
     }]
   })
 }
@@ -321,7 +333,7 @@ resource "aws_iam_role_policy" "worker_scheduled" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-      Resource = aws_cloudwatch_log_group.worker_scheduled.arn
+      Resource = "${aws_cloudwatch_log_group.worker_scheduled.arn}:*"
     }]
   })
 }
@@ -335,7 +347,7 @@ resource "aws_iam_role_policy" "worker_knowledge" {
       {
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = aws_cloudwatch_log_group.worker_knowledge.arn
+        Resource = "${aws_cloudwatch_log_group.worker_knowledge.arn}:*"
       },
       {
         Effect   = "Allow"
@@ -369,6 +381,11 @@ resource "aws_lambda_function" "api" {
     })
   }
 
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.api.name
+  }
+
   depends_on = [aws_iam_role_policy.api, aws_cloudwatch_log_group.api]
 
   # Trava: apply sem zip real sobrescreveria o código em produção com o placeholder.
@@ -398,6 +415,11 @@ resource "aws_lambda_function" "worker_ai" {
       AI_JOB_MAX_ATTEMPTS         = "5"
       AI_JOB_BACKOFF_BASE_SECONDS = "2"
     })
+  }
+
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.worker_ai.name
   }
 
   depends_on = [aws_iam_role_policy.worker_ai, aws_cloudwatch_log_group.worker_ai]
@@ -430,6 +452,11 @@ resource "aws_lambda_function" "worker_scheduled" {
     })
   }
 
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.worker_scheduled.name
+  }
+
   depends_on = [aws_iam_role_policy.worker_scheduled, aws_cloudwatch_log_group.worker_scheduled]
 
   # Trava: apply sem zip real sobrescreveria o código em produção com o placeholder.
@@ -456,6 +483,11 @@ resource "aws_lambda_function" "worker_knowledge" {
       DATABASE_POOL_MAX   = "2"
       DATABASE_URL_DIRECT = var.database_url_direct
     })
+  }
+
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.worker_knowledge.name
   }
 
   depends_on = [aws_iam_role_policy.worker_knowledge, aws_cloudwatch_log_group.worker_knowledge]
@@ -671,7 +703,7 @@ resource "aws_cloudwatch_metric_alarm" "api_duration" {
 }
 
 resource "aws_budgets_budget" "monthly" {
-  name         = "${local.project}-monthly"
+  name         = "${local.project}-monthly-${local.environment}"
   budget_type  = "COST"
   limit_amount = var.budget_limit_usd
   limit_unit   = "USD"

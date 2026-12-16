@@ -25,7 +25,7 @@ infra-plan: infra-check-account
 	@echo "State bucket remoto ainda pode não existir. TF 1.15 exige init do backend S3 ou state local."
 	@cd $(TF_PROD); \
 	if aws s3api head-bucket --bucket navalhia-tfstate-214976551341 --profile $(AWS_PROFILE) --region us-east-2 >/dev/null 2>&1; then \
-		terraform init -input=false; \
+		terraform init -input=false -reconfigure -backend-config=backend-production.hcl; \
 	else \
 		echo "Bucket de state ausente — plan com backend local (bootstrap pendente)."; \
 		cp backend.tf backend.s3.tf.bak; \
@@ -43,7 +43,7 @@ infra-security:
 
 infra-deploy: infra-check-account
 	@test "$(AWS_PROFILE)" = "personal" || (echo "AWS_PROFILE=personal é obrigatório"; exit 1)
-	cd $(TF_PROD) && terraform init -input=false
+	cd $(TF_PROD) && terraform init -input=false -reconfigure -backend-config=backend-production.hcl
 	cd $(TF_PROD) && terraform plan -input=false -out=production.tfplan
 	cd $(TF_PROD) && terraform show production.tfplan
 	@echo

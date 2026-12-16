@@ -1,3 +1,13 @@
+variable "environment" {
+  type        = string
+  description = "Ambiente deste state: staging ou production. O mesmo módulo gera os dois; a key do remote state vem de backend-staging.hcl ou backend-production.hcl. Lambdas, API, roles e log groups usam este valor por extenso (navalhia-api-staging / navalhia-api-production)."
+
+  validation {
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "environment deve ser \"staging\" ou \"production\"."
+  }
+}
+
 variable "aws_region" {
   type        = string
   description = "Região de compute. Nesta conta Free Plan deve ser us-east-2."
@@ -29,14 +39,20 @@ variable "api_subdomain" {
 
 variable "attach_custom_domains" {
   type        = bool
-  description = "true somente depois dos CNAMEs de validação ACM existirem na Cloudflare e os certificados estarem ISSUED. false (padrão): não cria ACM (cdn/api), identidade SES de domínio, nem domínio customizado no API Gateway."
+  description = "true somente depois dos CNAMEs de validação ACM existirem na Cloudflare e os certificados estarem ISSUED. false (padrão): não cria ACM (cdn/api), identidade SES de domínio, nem domínio customizado no API Gateway. O FQDN (app_subdomain/api_subdomain) tem que ser diferente entre staging e production: o domínio customizado é único na conta."
+  default     = false
+}
+
+variable "enable_static_cdn" {
+  type        = bool
+  description = "true cria o bucket S3 do SPA e a distribuição CloudFront. false (padrão): o front está na Vercel e esses recursos não são criados."
   default     = false
 }
 
 variable "budget_email" {
   type        = string
-  description = "E-mail do AWS Budget e dos alarmes SNS."
-  default     = "mateusmanoelfr@gmail.com"
+  description = "E-mail do AWS Budget e dos alarmes SNS. O example traz um placeholder; o endereço real fica só no terraform.tfvars local."
+  default     = "budget-alerts@example.com"
 }
 
 variable "budget_limit_usd" {
@@ -75,8 +91,8 @@ variable "api_public_url" {
 
 variable "cors_origin" {
   type        = string
-  description = "Origens CORS da API, separadas por vírgula. Não pode ser vazio (fail closed). Sem domínio próprio na API: https://navalhia.com (front) + a URL *.vercel.app; depois do 1º apply, acrescente https://<cloudfront_domain>."
-  default     = "https://navalhia.com,https://appointments-psi-five.vercel.app"
+  description = "Origens CORS da API, separadas por vírgula. Não pode ser vazio (fail closed). Produção na Vercel: https://navalhia.com,https://www.navalhia.com. Com enable_static_cdn=true, acrescente https://<cloudfront_domain> depois do 1º apply."
+  default     = "https://navalhia.com,https://www.navalhia.com"
 
   validation {
     condition     = length([for o in split(",", var.cors_origin) : o if trimspace(o) != ""]) > 0
