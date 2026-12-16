@@ -19,6 +19,8 @@ import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Onboarding from "./pages/Onboarding";
 import Privacidade from "./pages/Privacidade";
+import Termos from "./pages/Termos";
+import Cancelamento from "./pages/Cancelamento";
 import PublicBooking from "./pages/PublicBooking";
 import RescheduleOrCancel from "./pages/RescheduleOrCancel";
 import NotFound from "./pages/NotFound";
@@ -109,6 +111,8 @@ const router = createBrowserRouter(
         { path: "/login", element: <Login /> },
         { path: "/onboarding", element: <Onboarding /> },
         { path: "/privacidade", element: <Privacidade /> },
+        { path: "/termos", element: <Termos /> },
+        { path: "/cancelamento", element: <Cancelamento /> },
         { path: "/docs", element: <Suspense fallback={<LoadingState fullPage />}><Docs /></Suspense> },
         { path: "/b/:slug", element: <PublicBooking /> },
         { path: "/reagendar/:token", element: <RescheduleOrCancel /> },

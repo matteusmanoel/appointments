@@ -1,17 +1,20 @@
 import { Button } from "@/components/ui/button";
+import { SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY } from "@/lib/support-contact";
 import { getWhatsAppSalesUrl } from "@/lib/whatsapp-sales";
 
 export function WhatsAppFloatingButton() {
   const url = getWhatsAppSalesUrl();
-  if (!url) return null;
+  const label = `Falar com o suporte no WhatsApp ${SUPPORT_WHATSAPP_DISPLAY}, ${SUPPORT_HOURS_LABEL}`;
 
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed bottom-6 right-24 z-50 md:bottom-6 md:right-24"
-      aria-label="Tirar dúvidas no WhatsApp"
+      data-testid="whatsapp-floating-button"
+      title={label}
+      className="fixed bottom-24 right-4 z-50 md:bottom-6 md:right-6"
+      aria-label={label}
     >
       <Button
         size="icon"

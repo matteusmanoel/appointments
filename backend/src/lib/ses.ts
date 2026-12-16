@@ -1,4 +1,5 @@
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+import { SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY, supportContactPlain, supportWhatsAppUrl } from "./support-contact.js";
 
 const ses = new SESClient({ region: process.env.AWS_REGION || "us-east-1" });
 
@@ -90,6 +91,11 @@ function buildEmailLayout(opts: {
   </table>
 </body>
 </html>`.trim();
+}
+
+function supportEmailHtml(): string {
+  const url = supportWhatsAppUrl();
+  return `<p style="margin: 16px 0 0 0;">Suporte: <a href="${escapeHtml(url)}" style="color: ${BRAND.text};">WhatsApp ${escapeHtml(SUPPORT_WHATSAPP_DISPLAY)}</a>, ${escapeHtml(SUPPORT_HOURS_LABEL)}.</p>`;
 }
 
 function escapeHtml(s: string): string {
@@ -218,6 +224,8 @@ Para integrar com n8n/WhatsApp, use esta API Key no header X-API-Key:
 ${params.apiKey}
 
 Guarde esta chave em local seguro; ela não será exibida novamente no painel.
+
+${supportContactPlain()}
 `.trim();
 
   const bodyHtml = `
@@ -230,6 +238,7 @@ Guarde esta chave em local seguro; ela não será exibida novamente no painel.
     <p style="margin: 0 0 8px 0;">Use esta API Key no header <code style="background: ${BRAND.border}; padding: 2px 6px; border-radius: 4px;">X-API-Key</code>:</p>
     <p style="margin: 0 0 0 0; word-break: break-all; font-size: 14px;"><code style="background: ${BRAND.border}; padding: 8px 12px; border-radius: 4px; display: inline-block;">${escapeHtml(params.apiKey)}</code></p>
     <p style="margin: 12px 0 0 0;">Guarde esta chave em local seguro; ela não será exibida novamente no painel.</p>
+    ${supportEmailHtml()}
   `.trim();
 
   const htmlBody = buildEmailLayout({
@@ -286,6 +295,8 @@ Para definir uma nova senha, abra o link abaixo (vale por 30 minutos e só pode 
 ${resetUrl}
 
 Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atual continua válida.
+
+${supportContactPlain()}
 `.trim();
 
   const bodyHtml = `
@@ -296,6 +307,7 @@ Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atua
 
   const footerHtml = `
     Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atual continua válida.
+    ${supportEmailHtml()}
   `.trim();
 
   const htmlBody = buildEmailLayout({
@@ -345,6 +357,8 @@ Não conseguimos cobrar a assinatura da NavalhIA de ${params.barbershopName}.
 Atualize a forma de pagamento até ${until} para não pausar o atendimento automático (IA e lembretes).
 
 Atualizar pagamento: ${settingsUrl}
+
+${supportContactPlain()}
 `.trim();
   const htmlBody = buildEmailLayout({
     baseUrl: params.appUrl,
@@ -352,7 +366,8 @@ Atualizar pagamento: ${settingsUrl}
     bodyHtml: `
     <p style="margin: 0 0 12px 0;">Olá,</p>
     <p style="margin: 0 0 16px 0;">Não conseguimos cobrar a assinatura da NavalhIA de <strong>${escapeHtml(params.barbershopName)}</strong>.</p>
-    <p style="margin: 0 0 16px 0;">Atualize a forma de pagamento até <strong>${escapeHtml(until)}</strong> para não pausar o atendimento automático (IA e lembretes).</p>`.trim(),
+    <p style="margin: 0 0 16px 0;">Atualize a forma de pagamento até <strong>${escapeHtml(until)}</strong> para não pausar o atendimento automático (IA e lembretes).</p>
+    ${supportEmailHtml()}`.trim(),
     buttonText: "Atualizar pagamento",
     buttonUrl: settingsUrl,
   });

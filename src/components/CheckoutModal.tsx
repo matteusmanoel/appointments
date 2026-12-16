@@ -21,7 +21,9 @@ import { formatPhoneAsTyped } from "@/lib/input-masks";
 import { billingApi, barbershopsApi, type BillingPlan } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { BILLING_PLANS } from "@/lib/billing-plans";
+import { CheckoutErrorAlert } from "@/components/CheckoutErrorAlert";
 import { checkoutErrorMessage } from "@/lib/checkout-validation";
+import { CANCELLATION_PATH, PRIVACY_PATH, TERMS_PATH } from "@/lib/support-contact";
 import {
   WHATSAPP_RISK_CHECKBOX_AFTER,
   WHATSAPP_RISK_CHECKBOX_BEFORE,
@@ -534,11 +536,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     {fieldError}
                   </p>
                 )}
-                {error && step.id !== "plan" && (
-                  <p className="mt-2 text-sm text-red-400" role="alert">
-                    {error}
-                  </p>
-                )}
+                {error && step.id !== "plan" && <CheckoutErrorAlert message={error} className="mt-2" />}
               </div>
             </div>
 
@@ -602,9 +600,20 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     {WHATSAPP_RISK_REQUIRED_MESSAGE}
                   </p>
                 )}
-                {error && (
-                  <p className="text-sm text-red-400" role="alert">{error}</p>
-                )}
+                <p className="text-xs text-white/50">
+                  <a href={TERMS_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
+                    Termos de Uso
+                  </a>
+                  {" · "}
+                  <a href={PRIVACY_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
+                    Política de Privacidade
+                  </a>
+                  {" · "}
+                  <a href={CANCELLATION_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
+                    Cancelamento e reembolso
+                  </a>
+                </p>
+                {error && <CheckoutErrorAlert message={error} />}
                 <button
                   type="submit"
                   disabled={loading || !!account?.loading || onCurrentPlan}

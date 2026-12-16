@@ -21,7 +21,7 @@ export const ATTRIBUTION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const STRIPE_METADATA_VALUE_MAX = 500;
 /** Versão do TEXTO do banner de consentimento. Mudou o texto ou a política? Mude aqui (o aceite antigo deixa de valer). */
 export const CONSENT_NOTICE_VERSION = "2026-11-14";
-export const PRIVACY_POLICY_PATH = "/privacidade";
+export { PRIVACY_PATH as PRIVACY_POLICY_PATH } from "@/lib/support-contact";
 export const ONBOARDING_SESSION_KEY = "navalhia_onboarding_session";
 /** Limites dos valores de atribuição (iguais no backend). */
 export const UTM_VALUE_MAX = 100;

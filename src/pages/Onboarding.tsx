@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { CheckCircle2, Mail, BookOpen, Loader2 } from "lucide-react";
 import { billingApi, authApi } from "@/lib/api";
 import { LoadingState } from "@/components/LoadingState";
+import { SupportContactLine } from "@/components/SupportContact";
 import { useAuth } from "@/contexts/AuthContext";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
 import { ONBOARDING_SESSION_KEY, canTrack, trackPurchase } from "@/lib/tracking";
@@ -198,6 +199,7 @@ export default function Onboarding() {
               <Button variant="outline">Voltar ao início</Button>
             </Link>
           </div>
+          <SupportContactLine className="mt-4 text-center text-sm text-muted-foreground" />
         </div>
       </div>
     );
@@ -225,6 +227,7 @@ export default function Onboarding() {
               <Button>Ir para o painel</Button>
             </Link>
           </div>
+          <SupportContactLine className="text-center text-sm text-muted-foreground" />
         </div>
       </div>
     );
@@ -336,6 +339,7 @@ export default function Onboarding() {
             </Button>
           </Link>
         </div>
+        <SupportContactLine className="mt-4 text-center text-sm text-muted-foreground" />
       </div>
     </div>
   );
