@@ -61,7 +61,7 @@ export type HardCapTurn = {
 
 /**
  * Turno no teto duro (uso >= 2x o limite). O cliente final nunca recebe mensagem:
- *  - avisa o dono por e-mail (1 por mês) só com AI_USAGE_OWNER_EMAIL_ENABLED=true (desligado por padrão);
+ *  - avisa o dono por e-mail (1 por mês). AI_USAGE_OWNER_EMAIL_ENABLED vem ligado; false/0/off/no desliga. O cliente não recebe aviso no teto.
  *  - reserva ai_hard_cap_notices e aplica os efeitos (needs_human_followup, handoff, atividade) numa transação;
  *    se algum efeito falhar, dá ROLLBACK (o claim não fica preso) e o próximo turno tenta de novo;
  *  - na primeira vez no mês, marca a conversa para acompanhamento («IA pausada por limite») no inbox da atendente.

@@ -1,10 +1,14 @@
 import { pool } from "../db.js";
 
-/** Message limits per billing_plan per month (outbound AI replies). */
-const LIMITS: Record<string, number> = {
+/**
+ * Respostas de IA incluídas por mês. O Essencial não tem atendente.
+ * Lembretes gravados como mensagem `assistant` entram nessa conta.
+ * O teto duro continua em 2× o limite (usage-cap).
+ */
+export const LIMITS: Record<string, number> = {
   essential: 0,
-  pro: 500,
-  premium: 2000,
+  pro: 3000,
+  premium: 6000,
 };
 
 export type UsageLimitResult = {

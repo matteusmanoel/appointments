@@ -29,7 +29,7 @@ export function parsePublicPhone(raw: unknown): ParsedPhone {
   let national = digits;
   if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) national = digits.slice(2);
   if (national.length !== 10 && national.length !== 11) {
-    return { ok: false, reason: "Telefone inválido: informe DDD + número (ex.: (45) 98823-0845)" };
+    return { ok: false, reason: "Telefone inválido: informe DDD + número (ex.: (11) 98888-7777)" };
   }
   const ddd = Number(national.slice(0, 2));
   if (ddd < 11 || ddd > 99) return { ok: false, reason: "Telefone inválido: DDD inválido" };

@@ -1,4 +1,5 @@
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+import { resolveFromEmail, SUPPORT_EMAIL, SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY, supportContactPlain, supportWhatsAppUrl } from "./support-contact.js";
 
 const ses = new SESClient({ region: process.env.AWS_REGION || "us-east-1" });
 
@@ -92,6 +93,15 @@ function buildEmailLayout(opts: {
 </html>`.trim();
 }
 
+function mailFrom(): string {
+  return resolveFromEmail(process.env.FROM_EMAIL);
+}
+
+function supportEmailHtml(): string {
+  const url = supportWhatsAppUrl();
+  return `<p style="margin: 16px 0 0 0;">Suporte: <a href="${escapeHtml(url)}" style="color: ${BRAND.text};">WhatsApp ${escapeHtml(SUPPORT_WHATSAPP_DISPLAY)}</a>, ${escapeHtml(SUPPORT_HOURS_LABEL)}. E-mail: <a href="mailto:${escapeHtml(SUPPORT_EMAIL)}" style="color: ${BRAND.text};">${escapeHtml(SUPPORT_EMAIL)}</a>.</p>`;
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -159,11 +169,10 @@ export function buildAiUsageAlertTexts(params: Pick<AiUsageAlertEmailParams, "ba
   };
 }
 
-/** Aviso ao dono sobre o uso mensal da IA (80%, 100% e teto). Só é enviado com AI_USAGE_OWNER_EMAIL_ENABLED=true (ver ai/usage-alert.ts). */
+/** Aviso ao dono sobre o uso mensal da IA (80%, 100% e teto). Ligado por padrão; false desliga (ver ai/usage-alert.ts). */
 export async function sendAiUsageAlertEmail(params: AiUsageAlertEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
+  const from = mailFrom();
   // Lança (não retorna em silêncio): o aviso do mês só é consumido quando o envio de fato ocorreu.
-  if (!from) throw new Error("FROM_EMAIL ausente: aviso de uso da IA não enviado");
   const settingsUrl = `${ensureNoTrailingSlash(params.appUrl)}/app/configuracoes`;
   const t = buildAiUsageAlertTexts(params);
   const textBody = `Olá,\n\n${t.paragraphs.join("\n\n")}\n\nPlanos: ${settingsUrl}`;
@@ -177,6 +186,7 @@ export async function sendAiUsageAlertEmail(params: AiUsageAlertEmailParams): Pr
   await ses.send(
     new SendEmailCommand({
       Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
       Destination: { ToAddresses: [params.to] },
       Message: {
         Subject: { Data: t.subject },
@@ -195,11 +205,7 @@ export type OnboardingEmailParams = {
 };
 
 export async function sendOnboardingEmail(params: OnboardingEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
-  if (!from) {
-    console.warn("[SES] FROM_EMAIL not set; skipping onboarding email");
-    return;
-  }
+  const from = mailFrom();
   const baseUrl = ensureNoTrailingSlash(params.appUrl);
   const panelUrl = baseUrl;
 
@@ -218,6 +224,8 @@ Para integrar com n8n/WhatsApp, use esta API Key no header X-API-Key:
 ${params.apiKey}
 
 Guarde esta chave em local seguro; ela não será exibida novamente no painel.
+
+${supportContactPlain()}
 `.trim();
 
   const bodyHtml = `
@@ -230,6 +238,7 @@ Guarde esta chave em local seguro; ela não será exibida novamente no painel.
     <p style="margin: 0 0 8px 0;">Use esta API Key no header <code style="background: ${BRAND.border}; padding: 2px 6px; border-radius: 4px;">X-API-Key</code>:</p>
     <p style="margin: 0 0 0 0; word-break: break-all; font-size: 14px;"><code style="background: ${BRAND.border}; padding: 8px 12px; border-radius: 4px; display: inline-block;">${escapeHtml(params.apiKey)}</code></p>
     <p style="margin: 12px 0 0 0;">Guarde esta chave em local seguro; ela não será exibida novamente no painel.</p>
+    ${supportEmailHtml()}
   `.trim();
 
   const htmlBody = buildEmailLayout({
@@ -244,6 +253,7 @@ Guarde esta chave em local seguro; ela não será exibida novamente no painel.
     await ses.send(
       new SendEmailCommand({
         Source: from,
+        ReplyToAddresses: [SUPPORT_EMAIL],
         Destination: { ToAddresses: [params.to] },
         Message: {
           Subject: { Data: `Acesso ao painel - ${params.barbershopName}` },
@@ -269,8 +279,7 @@ export type PasswordResetEmailParams = {
 };
 
 export async function sendPasswordResetEmail(params: PasswordResetEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
-  if (!from) return;
+  const from = mailFrom();
 
   const baseUrl = ensureNoTrailingSlash(params.appUrl);
   void baseUrl;
@@ -286,6 +295,8 @@ Para definir uma nova senha, abra o link abaixo (vale por 30 minutos e só pode 
 ${resetUrl}
 
 Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atual continua válida.
+
+${supportContactPlain()}
 `.trim();
 
   const bodyHtml = `
@@ -296,6 +307,7 @@ Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atua
 
   const footerHtml = `
     Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atual continua válida.
+    ${supportEmailHtml()}
   `.trim();
 
   const htmlBody = buildEmailLayout({
@@ -310,6 +322,7 @@ Se você não pediu a recuperação de senha, ignore este e-mail. Sua senha atua
   await ses.send(
     new SendEmailCommand({
       Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
       Destination: { ToAddresses: [params.to] },
       Message: {
         Subject: { Data: "Recuperação de senha - NavalhIA" },
@@ -332,9 +345,8 @@ export type PaymentFailedEmailParams = {
 
 /** Aviso ao dono quando a cobrança da assinatura falha. Só é chamado com BILLING_NOTIFY_PAYMENT_FAILED=true (ver lib/billing-notify.ts). */
 export async function sendPaymentFailedEmail(params: PaymentFailedEmailParams): Promise<void> {
-  const from = process.env.FROM_EMAIL;
+  const from = mailFrom();
   // Lança (não retorna em silêncio): quem chama NÃO pode registrar «enviado» (lib/billing-notify.ts reenvia depois).
-  if (!from) throw new Error("FROM_EMAIL ausente: aviso de pagamento não enviado");
   const settingsUrl = `${ensureNoTrailingSlash(params.appUrl)}/app/configuracoes`;
   const until = params.graceEndsAt.toLocaleDateString("pt-BR");
   const textBody = `
@@ -345,6 +357,8 @@ Não conseguimos cobrar a assinatura da NavalhIA de ${params.barbershopName}.
 Atualize a forma de pagamento até ${until} para não pausar o atendimento automático (IA e lembretes).
 
 Atualizar pagamento: ${settingsUrl}
+
+${supportContactPlain()}
 `.trim();
   const htmlBody = buildEmailLayout({
     baseUrl: params.appUrl,
@@ -352,13 +366,15 @@ Atualizar pagamento: ${settingsUrl}
     bodyHtml: `
     <p style="margin: 0 0 12px 0;">Olá,</p>
     <p style="margin: 0 0 16px 0;">Não conseguimos cobrar a assinatura da NavalhIA de <strong>${escapeHtml(params.barbershopName)}</strong>.</p>
-    <p style="margin: 0 0 16px 0;">Atualize a forma de pagamento até <strong>${escapeHtml(until)}</strong> para não pausar o atendimento automático (IA e lembretes).</p>`.trim(),
+    <p style="margin: 0 0 16px 0;">Atualize a forma de pagamento até <strong>${escapeHtml(until)}</strong> para não pausar o atendimento automático (IA e lembretes).</p>
+    ${supportEmailHtml()}`.trim(),
     buttonText: "Atualizar pagamento",
     buttonUrl: settingsUrl,
   });
   await ses.send(
     new SendEmailCommand({
       Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
       Destination: { ToAddresses: [params.to] },
       Message: {
         Subject: { Data: "Problema no pagamento da sua assinatura - NavalhIA" },

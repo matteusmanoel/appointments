@@ -1,4 +1,5 @@
 import { assertApiKeyLookupPepperConfigured } from "./lib/api-key-pepper.js";
+import { SUPPORT_EMAIL } from "./lib/support-contact.js";
 import { DEFAULT_AI_JOB_PROCESSING_TIMEOUT_SECONDS, resolveAiJobProcessingTimeoutSeconds } from "./lib/ai-job-timing.js";
 
 const required = (key: string): string => {
@@ -33,7 +34,7 @@ export const config = {
   stripePriceIdPremium: optional("STRIPE_PRICE_ID_PREMIUM", ""),
   stripePriceIdExtraNumber: optional("STRIPE_PRICE_ID_EXTRA_NUMBER", ""),
   stripePriceIdFollowupCredit: optional("STRIPE_PRICE_ID_FOLLOWUP_CREDIT", ""),
-  fromEmail: optional("FROM_EMAIL", ""),
+  fromEmail: optional("FROM_EMAIL", "").trim() || SUPPORT_EMAIL,
   appUrl: optional("APP_URL", "http://localhost:3002"),
   // Uazapi (WhatsApp)
   uazapiBaseUrl: optional("UAZAPI_BASE_URL", ""),

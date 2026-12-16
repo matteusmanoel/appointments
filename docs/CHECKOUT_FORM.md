@@ -62,7 +62,7 @@ Domínio em uso: **navalhia.com.br** → `APP_URL=https://app.navalhia.com.br`. 
 ./scripts/aws/deploy-api.sh
 ```
 
-- Front: para checkout embutido e botão WhatsApp, defina `VITE_STRIPE_PUBLISHABLE_KEY`, `VITE_SALES_WHATSAPP_NUMBER`, `VITE_SALES_WHATSAPP_MESSAGE` e rode:
+- Front: para checkout embutido, defina `VITE_STRIPE_PUBLISHABLE_KEY` e rode. O botão de WhatsApp usa o número de suporte do código (`5545988432998`) sem variável. `VITE_SALES_WHATSAPP_NUMBER` e `VITE_SALES_WHATSAPP_MESSAGE` são opcionais; vazio e `5511999999999` não substituem o padrão:
 
 ```bash
 ./scripts/aws/deploy-static.sh

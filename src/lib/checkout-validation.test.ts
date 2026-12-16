@@ -54,7 +54,9 @@ describe("mensagens de erro do servidor", () => {
   it("mensagem curta em português escrita para o usuário passa", () => {
     expect(checkoutErrorMessage(new Error("Já existe uma conta com este e-mail."))).toBe("Já existe uma conta com este e-mail.");
   });
-  it("a mensagem padrão sugere WhatsApp", () => {
-    expect(CHECKOUT_FALLBACK_ERROR).toMatch(/WhatsApp/);
+  it("a mensagem padrão sugere o WhatsApp de suporte, com número e horário", () => {
+    expect(CHECKOUT_FALLBACK_ERROR).toContain("(45) 98843-2998");
+    expect(CHECKOUT_FALLBACK_ERROR).toMatch(/7h às 20h/);
+    expect(CHECKOUT_FALLBACK_ERROR).not.toContain("98823-0845");
   });
 });

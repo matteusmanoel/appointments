@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookOpen, MessageCircle, Clock, Brain, Send, Bell, Key, AlertCircle } from "lucide-react";
 import { getWhatsAppSupportUrl } from "@/lib/whatsapp-sales";
+import { SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_DISPLAY } from "@/lib/support-contact";
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
 
 export default function AjudaWhatsApp() {
@@ -149,10 +150,13 @@ export default function AjudaWhatsApp() {
               rel="noopener noreferrer"
             >
               <MessageCircle className="h-4 w-4" />
-              Suporte via WhatsApp
+              Suporte via WhatsApp {SUPPORT_WHATSAPP_DISPLAY}
             </a>
           </Button>
         </div>
+        <p className="text-sm text-muted-foreground">
+          Atendimento humano {SUPPORT_HOURS_LABEL}. A secretária do seu plano continua 24 horas.
+        </p>
       </div>
     </div>
   );
