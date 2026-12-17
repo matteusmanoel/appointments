@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,7 +17,16 @@ import {
   ConfirmDialog,
   EntityActionsMenu,
   EntityFormDialog,
+  FieldInfo,
 } from "@/components/shared";
+import {
+  LOYALTY_POINTS_HELP,
+  SERVICE_CATEGORIES,
+  SERVICE_CATEGORY_HELP,
+  SERVICE_CATEGORY_LABELS,
+  templatesMissing,
+  type ServiceCategory,
+} from "@/lib/service-templates";
 import { toastSuccess, toastError, withToast } from "@/lib/toast-helpers";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -48,20 +57,12 @@ const categoryColors: Record<string, string> = {
   tratamento: "bg-chart-4/10 text-chart-4 border-chart-4/20",
 };
 
-const CATEGORIES = [
-  "corte",
-  "combo",
-  "barba",
-  "adicional",
-  "tratamento",
-] as const;
-
 const serviceSchema = z.object({
   name: z.string().min(1, "Nome é obrigatório"),
   description: z.string().optional(),
   price: z.coerce.number().min(0.01, "Preço deve ser maior que zero"),
   duration_minutes: z.coerce.number().min(1, "Duração mínima 1 min"),
-  category: z.enum(CATEGORIES).optional().default("corte"),
+  category: z.enum(SERVICE_CATEGORIES).optional().default("corte"),
   is_active: z.boolean().optional().default(true),
   points_to_earn: z.coerce.number().int().min(0).optional().default(0),
   points_to_redeem: z
@@ -93,6 +94,8 @@ export default function Servicos() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);
+  const [applyingTemplates, setApplyingTemplates] = useState(false);
+  const applyingTemplatesRef = useRef(false);
   useMobilePageTitle("Serviços");
 
   const {
@@ -182,7 +185,7 @@ export default function Servicos() {
       description: service.description ?? "",
       price: service.price,
       duration_minutes: service.duration_minutes,
-      category: (service.category as (typeof CATEGORIES)[number]) ?? "corte",
+      category: (service.category as ServiceCategory) ?? "corte",
       is_active: service.is_active ?? true,
       points_to_earn: service.points_to_earn ?? 0,
       points_to_redeem: service.points_to_redeem ?? "",
@@ -242,6 +245,54 @@ export default function Servicos() {
     }
   };
 
+  const applyTemplates = async () => {
+    if (applyingTemplatesRef.current) return;
+    const missing = templatesMissing(services.map((service) => service.name));
+    if (missing.length === 0) {
+      toastSuccess("Esses serviços já estão cadastrados.");
+      return;
+    }
+    if (selectedScope === "__all__" && !profile?.barbershop_id) {
+      toastError("Selecione uma filial para usar o template.");
+      return;
+    }
+    applyingTemplatesRef.current = true;
+    setApplyingTemplates(true);
+    let created = 0;
+    try {
+      for (const template of missing) {
+        await servicesApi.create({
+          name: template.name,
+          price: template.price,
+          duration_minutes: template.duration_minutes,
+          category: template.category,
+          is_active: true,
+          ...(selectedScope === "__all__" && profile?.barbershop_id
+            ? { barbershop_id: profile.barbershop_id }
+            : {}),
+        });
+        created += 1;
+      }
+      await queryClient.refetchQueries({ queryKey: ["services"] });
+      toastSuccess(
+        created === 1
+          ? "1 serviço adicionado. Ajuste o preço se quiser."
+          : `${created} serviços adicionados. Ajuste os preços se quiser.`,
+      );
+    } catch (e) {
+      await queryClient.refetchQueries({ queryKey: ["services"] });
+      toastError(
+        created > 0
+          ? "Alguns serviços entraram. Tente de novo para completar."
+          : "Não foi possível adicionar os serviços.",
+        e,
+      );
+    } finally {
+      applyingTemplatesRef.current = false;
+      setApplyingTemplates(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
@@ -260,14 +311,24 @@ export default function Servicos() {
             <h1 className="page-title">Serviços</h1>
             <p className="page-subtitle">Gerencie seus serviços e preços</p>
           </div>
-          <Button
-            className="btn-accent w-full md:w-fit"
-            onClick={openCreate}
-            aria-label="Adicionar serviço"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Adicionar Serviço
-          </Button>
+          <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
+            <Button
+              variant="outline"
+              className="w-full md:w-fit"
+              onClick={() => void applyTemplates()}
+              disabled={applyingTemplates || isLoading}
+            >
+              {applyingTemplates ? "Adicionando..." : "Usar template"}
+            </Button>
+            <Button
+              className="btn-accent w-full md:w-fit"
+              onClick={openCreate}
+              aria-label="Adicionar serviço"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Adicionar Serviço
+            </Button>
+          </div>
         </div>
 
         {error && (
@@ -287,6 +348,11 @@ export default function Servicos() {
         )}
         {!isLoading && !error && services.length > 0 && (
           <div className="space-y-3 md:hidden">
+            <div className="flex justify-end">
+              <Button variant="outline" size="sm" onClick={() => void applyTemplates()} disabled={applyingTemplates}>
+                {applyingTemplates ? "Adicionando..." : "Usar template"}
+              </Button>
+            </div>
             {services.map((service) => (
               <div
                 key={service.id}
@@ -342,12 +408,17 @@ export default function Servicos() {
               <EmptyState
                 icon={<Package className="h-12 w-12" strokeWidth={1.5} />}
                 title="Nenhum serviço cadastrado"
-                description="Cadastre seu primeiro serviço para começar a oferecer aos clientes."
+                description="Use um template e ajuste os preços, ou cadastre o primeiro serviço."
                 action={
-                  <Button onClick={openCreate} className="mt-2">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Cadastrar serviço
-                  </Button>
+                  <div className="mt-2 flex flex-col items-center gap-2">
+                    <Button onClick={() => void applyTemplates()} disabled={applyingTemplates}>
+                      {applyingTemplates ? "Adicionando..." : "Usar template"}
+                    </Button>
+                    <Button variant="outline" onClick={openCreate}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Cadastrar serviço
+                    </Button>
+                  </div>
                 }
               />
             </div>
@@ -360,12 +431,17 @@ export default function Servicos() {
                 <EmptyState
                   icon={<Package className="h-12 w-12" strokeWidth={1.5} />}
                   title="Nenhum serviço cadastrado"
-                  description="Cadastre seu primeiro serviço para começar a oferecer aos clientes."
+                  description="Use um template e ajuste os preços, ou cadastre o primeiro serviço."
                   action={
-                    <Button onClick={openCreate} className="mt-2">
-                      <Plus className="h-4 w-4 mr-2" />
-                      Cadastrar serviço
-                    </Button>
+                    <div className="mt-2 flex flex-col items-center gap-2 sm:flex-row">
+                      <Button onClick={() => void applyTemplates()} disabled={applyingTemplates}>
+                        {applyingTemplates ? "Adicionando..." : "Usar template"}
+                      </Button>
+                      <Button variant="outline" onClick={openCreate}>
+                        <Plus className="h-4 w-4 mr-2" />
+                        Cadastrar serviço
+                      </Button>
+                    </div>
                   }
                 />
               </div>
@@ -415,7 +491,7 @@ export default function Servicos() {
                           <span
                             className={`px-2.5 py-1 rounded-full text-xs font-medium border capitalize ${categoryColors[service.category] ?? "bg-muted text-muted-foreground"}`}
                           >
-                            {service.category}
+                            {SERVICE_CATEGORY_LABELS[service.category as ServiceCategory] ?? service.category}
                           </span>
                         </td>
                         <td className="py-4 px-4 text-right">
@@ -600,8 +676,9 @@ export default function Servicos() {
               name="category"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>
-                    Categoria <span className="text-destructive">*</span>
+                  <FormLabel className="flex items-center gap-1">
+                    Categoria
+                    <FieldInfo label="Sobre a categoria" text={SERVICE_CATEGORY_HELP} />
                   </FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
@@ -610,9 +687,9 @@ export default function Servicos() {
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {CATEGORIES.map((c) => (
+                      {SERVICE_CATEGORIES.map((c) => (
                         <SelectItem key={c} value={c}>
-                          {c}
+                          {SERVICE_CATEGORY_LABELS[c]}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -621,13 +698,18 @@ export default function Servicos() {
                 </FormItem>
               )}
             />
+            <div className="space-y-3">
+              <p className="flex items-center gap-1 text-sm font-medium">
+                Fidelidade
+                <FieldInfo label="Sobre os pontos de fidelidade" text={LOYALTY_POINTS_HELP} />
+              </p>
             <div className="grid grid-cols-2 gap-4">
               <FormField
                 control={form.control}
                 name="points_to_earn"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Pontos ao ganhar</FormLabel>
+                    <FormLabel>Pontos que o cliente ganha</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -666,12 +748,13 @@ export default function Servicos() {
                       />
                     </FormControl>
                     <p className="text-xs text-muted-foreground">
-                      Vazio = não resgatável
+                      Vazio = fora da Fidelidade
                     </p>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+            </div>
             </div>
             <FormField
               control={form.control}

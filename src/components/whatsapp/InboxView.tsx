@@ -139,7 +139,7 @@ function ClientMemoryPanel({ phone }: { phone: string }) {
       {memory.no_show_count > 0 && (
         <div className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
           <AlertTriangle className="h-3 w-3 shrink-0" />
-          {memory.no_show_count} no-show{memory.no_show_count > 1 ? "s" : ""}
+          {memory.no_show_count} {memory.no_show_count > 1 ? "faltas" : "falta"}
         </div>
       )}
       {memory.notes_safe && (

@@ -17,13 +17,13 @@ export function StickyCtaBar({ onCtaClick, className }: Props) {
     >
       <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium truncate">Sua secretária 24/7 </p>
+          <p className="text-sm font-medium truncate">Seu atendente 24h</p>
           <p className="text-xs text-muted-foreground truncate">
             Marca • Remarca • Avisa
           </p>
         </div>
         <Button onClick={onCtaClick} className="lp-shimmer shrink-0 shadow-[0_0_16px_hsl(239_84%_62%/0.4)]">
-          Quero minha secretária
+          Quero meu atendente 24h
         </Button>
       </div>
     </div>

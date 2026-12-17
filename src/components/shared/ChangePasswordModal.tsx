@@ -21,7 +21,7 @@ interface ChangePasswordModalProps {
 }
 
 export function ChangePasswordModal({ open }: ChangePasswordModalProps) {
-  const { refetchProfile, profile } = useAuth();
+  const { refetchProfile, profile, clearMustChangePassword } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -53,7 +53,9 @@ export function ChangePasswordModal({ open }: ChangePasswordModalProps) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      // Marca o tour antes de atualizar a sessão: o efeito do layout lê o gatilho no mesmo render.
       markSetupTourTrigger();
+      clearMustChangePassword();
       await refetchProfile();
     } catch (e) {
       toastError(e instanceof Error ? e.message : "Erro ao alterar senha");
@@ -65,7 +67,12 @@ export function ChangePasswordModal({ open }: ChangePasswordModalProps) {
   const forced = !!profile?.must_change_password;
 
   return (
-    <Dialog open={open} modal>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (forced && !next) return;
+      }}
+    >
       <DialogContent
         className={
           forced

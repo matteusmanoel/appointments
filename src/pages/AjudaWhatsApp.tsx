@@ -155,7 +155,7 @@ export default function AjudaWhatsApp() {
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          Atendimento humano {SUPPORT_HOURS_LABEL}. A secretária do seu plano continua 24 horas.
+          Atendimento humano {SUPPORT_HOURS_LABEL}. O atendente do seu plano continua 24 horas.
         </p>
       </div>
     </div>

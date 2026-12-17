@@ -62,7 +62,9 @@ import {
   EntityFormDialog,
   EntitySelectWithCreate,
   EntityMultiSelectWithCreate,
+  FieldInfo,
 } from "@/components/shared";
+import { SERVICE_CATEGORY_HELP } from "@/lib/service-templates";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -3203,7 +3205,10 @@ export default function Agendamentos() {
               name="category"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Categoria</FormLabel>
+                  <FormLabel className="flex items-center gap-1">
+                    Categoria
+                    <FieldInfo label="Sobre a categoria" text={SERVICE_CATEGORY_HELP} />
+                  </FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger>

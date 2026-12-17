@@ -2,7 +2,7 @@
 // Two identical rows side-by-side; CSS translateX(-50%) creates seamless loop.
 
 const CHIPS: { text: string; accent?: boolean }[] = [
-  { text: "✓ Secretária no WhatsApp 24h", accent: true },
+  { text: "✓ Atendente no WhatsApp 24h", accent: true },
   { text: "✓ Cadeiras sempre cheias" },
   { text: "✓ Cliente lembrado 24h e 2h antes", accent: true },
   { text: "✓ Quem sumiu: você aprova a mensagem" },

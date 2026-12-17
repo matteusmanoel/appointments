@@ -295,7 +295,7 @@ export default function Landing() {
                   onClick={() => openCheckout()}
                   className="lp-shimmer cursor-pointer px-8 py-4 rounded-xl border border-primary text-white hover:border-primary hover:bg-primary/10 hover:text-primary font-medium text-base transition-all duration-200"
                 >
-                  Quero minha secretária
+                  Quero meu atendente 24h
                 </button>
               </div>
 
@@ -342,7 +342,7 @@ export default function Landing() {
                 <p className="text-xs font-mono text-primary/80 tracking-widest uppercase mb-3">O problema real</p>
                 <h2 className="font-display text-3xl md:text-4xl font-bold text-white mb-4">
                   Você é barbeiro.{" "}
-                  <span className="text-white/40">Não secretário.</span>
+                  <span className="text-white/40">Não atendente.</span>
                 </h2>
                 <p className="text-white/55 max-w-md mx-auto">
                   Mas está sendo forçado a ser os dois. E isso tem um custo real, toda semana.

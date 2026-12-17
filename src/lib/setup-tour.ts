@@ -23,9 +23,8 @@ export function runSetupTour(): Driver | null {
     {
       element: "[data-tour='configuracoes']",
       popover: {
-        title: "1. Configure sua barbearia",
-        description:
-          "Comece por aqui. Defina o nome da sua barbearia, o horário de funcionamento e o link de agendamento (slug) que você vai compartilhar com seus clientes.",
+        title: "1. Configure a barbearia",
+        description: "Nome, horário e o link que o cliente usa para agendar.",
         side: "right" as const,
         align: "start" as const,
       },
@@ -34,8 +33,7 @@ export function runSetupTour(): Driver | null {
       element: "[data-tour='servicos']",
       popover: {
         title: "2. Cadastre seus serviços",
-        description:
-          "Adicione os serviços que você oferece — Corte, Barba, Combo e outros — com preço e duração. A IA usa essas informações para agendar automaticamente pelo WhatsApp.",
+        description: "Corte, barba e combo, com preço e duração.",
         side: "right" as const,
         align: "start" as const,
       },
@@ -43,9 +41,8 @@ export function runSetupTour(): Driver | null {
     {
       element: "[data-tour='barbeiros']",
       popover: {
-        title: "3. Adicione seus barbeiros",
-        description:
-          "Cadastre pelo menos um barbeiro. Eles aparecerão na agenda, no link de agendamento e serão atribuídos automaticamente pela IA conforme a disponibilidade.",
+        title: "3. Adicione os barbeiros",
+        description: "Pelo menos um. A agenda usa a disponibilidade dele.",
         side: "right" as const,
         align: "start" as const,
       },
@@ -53,9 +50,8 @@ export function runSetupTour(): Driver | null {
     {
       element: "[data-tour='agendamentos']",
       popover: {
-        title: "4. Acompanhe sua agenda",
-        description:
-          "Aqui você visualiza e gerencia todos os agendamentos — em grade diária/mensal ou em lista com filtros. Quando estiver tudo configurado, compartilhe o link e comece a receber agendamentos.",
+        title: "4. Acompanhe a agenda",
+        description: "Os horários ficam aqui. Depois compartilhe o link.",
         side: "right" as const,
         align: "start" as const,
       },
@@ -70,9 +66,9 @@ export function runSetupTour(): Driver | null {
     stagePadding: 8,
     stageRadius: 8,
     steps,
-    nextBtnText: "Próximo →",
-    prevBtnText: "← Anterior",
-    doneBtnText: "Começar agora",
+    nextBtnText: "Próximo",
+    prevBtnText: "Anterior",
+    doneBtnText: "Começar",
     progressText: "{{current}} de {{total}}",
     popoverClass: "navalhia-tour-popover",
     onDestroyed: () => {
