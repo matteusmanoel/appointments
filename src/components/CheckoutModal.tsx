@@ -326,7 +326,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       <DialogContent
         className={
           view === "embedded"
-            ? "max-w-md sm:max-w-2xl md:max-w-4xl max-h-[90dvh] overflow-hidden w-[calc(100vw-2rem)] sm:w-full pb-0 flex flex-col"
+            ? "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white sm:max-w-none sm:p-0 sm:rounded-none md:left-1/2 md:top-1/2 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button]:top-3 [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100"
             : cn(
                 "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] md:left-1/2 md:top-1/2 md:h-[min(900px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-5xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button]:top-6 [&>button]:flex [&>button]:h-8 [&>button]:w-8 [&>button]:items-center [&>button]:justify-center [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100",
                 step.id === "plan" && "max-md:[&>button]:hidden",
@@ -656,9 +656,9 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
             )}
           </form>
         ) : clientSecret && stripePromise ? (
-          <div className="flex flex-col md:flex-row -m-6 sm:-m-6 md:max-h-[85vh]">
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
             <div
-              className="hidden md:flex md:w-56 lg:w-64 shrink-0 flex-col items-center justify-center gap-4 px-6 py-8 rounded-l-lg text-center"
+              className="hidden md:flex md:w-56 lg:w-64 shrink-0 flex-col items-center justify-center gap-4 px-6 py-8 text-center"
               style={{ backgroundColor: "#1a1a1a" }}
             >
               <img
@@ -670,33 +670,39 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 Agende. Automatize. Cresça.
               </p>
             </div>
-            <div className="flex-1 min-w-0 overflow-y-auto p-4 md:p-6 space-y-4">
-              <div className="md:hidden flex flex-col items-center gap-2 pb-2 border-b border-border">
-                <img src="/logo-v5.png" alt="NavalhIA" className="h-9 w-auto object-contain" />
-                <p className="text-xs text-muted-foreground">Agende. Automatize. Cresça.</p>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-3 pr-12 md:hidden">
+                <img src="/logo-v5.png" alt="" className="h-8 w-8 object-contain" />
+                <p className="text-xs text-white/70">Agende. Automatize. Cresça.</p>
               </div>
-              <DialogHeader className="md:text-left">
-                <DialogTitle>Finalize sua assinatura</DialogTitle>
-                <DialogDescription>
+              <DialogHeader className="shrink-0 space-y-1 px-4 pt-3 text-left md:px-6 md:pt-6">
+                <DialogTitle className="text-white">Finalize sua assinatura</DialogTitle>
+                <DialogDescription className="text-white/60">
                   Preencha os dados de pagamento abaixo. Após confirmar, você acessa o painel.
                 </DialogDescription>
               </DialogHeader>
-              <EmbeddedCheckoutProvider
-                stripe={stripePromise}
-                options={{
-                  clientSecret,
-                  onComplete: () => {
-                    // Stripe redirects to return_url
-                  },
-                }}
+              <div
+                data-testid="checkout-embedded-scroll"
+                className="checkout-embedded min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-2 pt-2 md:px-6"
               >
-                <EmbeddedCheckout />
-              </EmbeddedCheckoutProvider>
-              <div className="flex flex-col gap-2">
-                {error && <p className="text-sm text-destructive">{error}</p>}
+                <EmbeddedCheckoutProvider
+                  stripe={stripePromise}
+                  options={{
+                    clientSecret,
+                    onComplete: () => {
+                      // Stripe redirects to return_url
+                    },
+                  }}
+                >
+                  <EmbeddedCheckout />
+                </EmbeddedCheckoutProvider>
+              </div>
+              <div className="shrink-0 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
                 <Button
                   variant="outline"
                   size="sm"
+                  className="w-full border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
                   onClick={handleFallbackRedirect}
                   disabled={loading}
                 >

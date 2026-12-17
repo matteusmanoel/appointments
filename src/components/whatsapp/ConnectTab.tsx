@@ -702,7 +702,7 @@ export function ConnectTab({
         open={confirmDisconnectOpen}
         onOpenChange={setConfirmDisconnectOpen}
         title="Desconectar o WhatsApp?"
-        description="A secretária para de responder seus clientes até você ler um novo QR Code."
+        description="O atendente para de responder seus clientes até você ler um novo QR Code."
         confirmLabel="Desconectar"
         variant="destructive"
         onConfirm={() => onDisconnect()}

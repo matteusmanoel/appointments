@@ -34,16 +34,29 @@ const AuthContext = createContext<AuthState & {
   login: (email: string, password: string) => Promise<void>;
   loginWithToken: (token: string, opts?: { skipRefetch?: boolean }) => Promise<void>;
   logout: () => void;
-  refetchProfile: () => void;
+  refetchProfile: () => Promise<void>;
+  /** Depois de definir a senha: fecha o modal na hora e ignora um /me antigo que ainda traga a flag. */
+  clearMustChangePassword: () => void;
   switchBarbershop: (barbershopId: string) => Promise<void>;
   setSelectedScope: (scope: "__all__" | null) => void;
   switchingBarbershop: boolean;
   clearSwitchError: () => void;
-}>(null as unknown as AuthState & { login: () => Promise<void>; loginWithToken: (t: string, o?: { skipRefetch?: boolean }) => Promise<void>; logout: () => void; refetchProfile: () => void; switchBarbershop: (id: string) => Promise<void>; setSelectedScope: (s: "__all__" | null) => void; switchingBarbershop: boolean; clearSwitchError: () => void });
+}>(null as unknown as AuthState & { login: () => Promise<void>; loginWithToken: (t: string, o?: { skipRefetch?: boolean }) => Promise<void>; logout: () => void; refetchProfile: () => Promise<void>; clearMustChangePassword: () => void; switchBarbershop: (id: string) => Promise<void>; setSelectedScope: (s: "__all__" | null) => void; switchingBarbershop: boolean; clearSwitchError: () => void });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>(initialState);
   const [switchingBarbershop, setSwitchingBarbershop] = useState(false);
+  /** Incrementa a cada /me. Resposta de uma chamada antiga não pode sobrescrever a sessão. */
+  const profileRequest = useRef(0);
+  /** 204 de first-password é a fonte da verdade até o próximo login. Um GET em cache não reabre o modal. */
+  const passwordCleared = useRef(false);
+
+  const applyProfile = useCallback((profile: Profile) => {
+    const next = passwordCleared.current ? { ...profile, must_change_password: false } : profile;
+    localStorage.setItem("profile", JSON.stringify(next));
+    setState((s) => ({ ...s, profile: next, loading: false }));
+    return next;
+  }, []);
 
   const refetchProfile = useCallback(async (restoreSelectedBarbershop = false) => {
     const token = getToken();
@@ -51,30 +64,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setState((s) => ({ ...s, profile: null, loading: false }));
       return;
     }
+    const requestId = ++profileRequest.current;
     try {
-      const profile = normalizeAuthProfile(await authApi.me());
-      localStorage.setItem("profile", JSON.stringify(profile));
-      setState((s) => ({ ...s, profile, loading: false }));
+      const raw = normalizeAuthProfile(await authApi.me());
+      if (requestId !== profileRequest.current) return;
+      const profile = applyProfile(raw);
       if (restoreSelectedBarbershop && profile.barbershops && profile.barbershops.length > 1) {
         const saved = localStorage.getItem(SELECTED_BARBERSHOP_KEY);
         if (saved && profile.barbershops.some((b) => b.id === saved) && saved !== profile.barbershop_id) {
           try {
             const { token } = await authApi.switchBarbershop(saved);
             setToken(token);
-            const next = normalizeAuthProfile(await authApi.me());
-            localStorage.setItem("profile", JSON.stringify(next));
-            setState((s) => ({ ...s, profile: next, loading: false }));
+            const switched = normalizeAuthProfile(await authApi.me());
+            if (requestId !== profileRequest.current) return;
+            applyProfile(switched);
           } catch {
             localStorage.removeItem(SELECTED_BARBERSHOP_KEY);
           }
         }
       }
     } catch {
+      if (requestId !== profileRequest.current) return;
       clearToken();
       localStorage.removeItem("profile");
       setState((s) => ({ ...s, profile: null, loading: false }));
     }
-  }, []);
+  }, [applyProfile]);
 
   const restoredBarbershopRef = useRef(false);
 
@@ -110,14 +125,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, []);
 
+  const beginSession = useCallback(() => {
+    passwordCleared.current = false;
+    profileRequest.current += 1;
+  }, []);
+
   const login = useCallback(async (email: string, password: string) => {
+    beginSession();
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const { token } = await authApi.login(email, password);
       setToken(token);
-      const profile = normalizeAuthProfile(await authApi.me());
-      localStorage.setItem("profile", JSON.stringify(profile));
-      setState((s) => ({ ...s, profile, loading: false, error: null }));
+      applyProfile(normalizeAuthProfile(await authApi.me()));
+      setState((s) => ({ ...s, error: null }));
       restoredBarbershopRef.current = false;
       await refetchProfile(true);
     } catch (e) {
@@ -125,15 +145,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setState((s) => ({ ...s, profile: null, loading: false, error: message }));
       throw e;
     }
-  }, []);
+  }, [applyProfile, beginSession, refetchProfile]);
 
   const loginWithToken = useCallback(async (token: string, opts?: { skipRefetch?: boolean }) => {
+    beginSession();
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       setToken(token);
-      const profile = normalizeAuthProfile(await authApi.me());
-      localStorage.setItem("profile", JSON.stringify(profile));
-      setState((s) => ({ ...s, profile, loading: false, error: null }));
+      applyProfile(normalizeAuthProfile(await authApi.me()));
+      setState((s) => ({ ...s, error: null }));
       restoredBarbershopRef.current = false;
       if (!opts?.skipRefetch) await refetchProfile(true);
     } catch (e) {
@@ -143,7 +163,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setState((s) => ({ ...s, profile: null, loading: false, error: message }));
       throw e;
     }
-  }, [refetchProfile]);
+  }, [applyProfile, beginSession, refetchProfile]);
+
+  const clearMustChangePassword = useCallback(() => {
+    passwordCleared.current = true;
+    profileRequest.current += 1;
+    setState((s) => {
+      if (!s.profile) return s;
+      const profile = { ...s.profile, must_change_password: false };
+      localStorage.setItem("profile", JSON.stringify(profile));
+      return { ...s, profile };
+    });
+  }, []);
 
   const logout = useCallback(() => {
     clearToken();
@@ -151,6 +182,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(SELECTED_BARBERSHOP_KEY);
     localStorage.removeItem(SELECTED_SCOPE_KEY);
     setBarbershopScope(null);
+    passwordCleared.current = false;
+    profileRequest.current += 1;
     restoredBarbershopRef.current = false;
     setState((s) => ({ ...s, profile: null, selectedScope: null }));
   }, []);
@@ -191,7 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, loginWithToken, logout, refetchProfile, switchBarbershop, setSelectedScope, switchingBarbershop, clearSwitchError }}>
+    <AuthContext.Provider value={{ ...state, login, loginWithToken, logout, refetchProfile, clearMustChangePassword, switchBarbershop, setSelectedScope, switchingBarbershop, clearSwitchError }}>
       {children}
     </AuthContext.Provider>
   );

@@ -33,7 +33,7 @@ const STATS: Stat[] = [
   {
     target: 24,
     suffix: "/7",
-    label: "secretária disponível",
+    label: "atendente disponível",
     sublabel: "sem você parar a tesoura",
   },
 ];

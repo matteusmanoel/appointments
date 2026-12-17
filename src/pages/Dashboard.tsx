@@ -327,7 +327,7 @@ export default function Dashboard() {
         {mvpMetrics && (
           <>
             <StatCard
-              title="No-show (30 dias)"
+              title="Faltas (30 dias)"
               value={`${mvpMetrics.noShowRate30d}%`}
               subtitle="Últimos 30 dias"
               icon={<Users className="w-5 h-5" />}
