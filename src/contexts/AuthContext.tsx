@@ -101,7 +101,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (stored) {
       try {
         const profile = normalizeAuthProfile(JSON.parse(stored) as Profile);
-        setState((s) => ({ ...s, profile, loading: false, selectedScope }));
+        // O flag de senha só vale vindo do /me. localStorage de antes do deploy
+        // abria "Altere sua senha" com must_change_password já false no banco.
+        setState((s) => ({
+          ...s,
+          profile: { ...profile, must_change_password: false },
+          loading: false,
+          selectedScope,
+        }));
       } catch {
         setState((s) => ({ ...s, loading: false, selectedScope }));
       }
@@ -115,6 +122,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!getToken() || restoredBarbershopRef.current) return;
     restoredBarbershopRef.current = true;
     refetchProfile(true);
+  }, [refetchProfile]);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker) return;
+    const onController = () => {
+      if (getToken()) void refetchProfile(false);
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onController);
+    return () => navigator.serviceWorker.removeEventListener("controllerchange", onController);
   }, [refetchProfile]);
 
   // Garantir que loading não fique true para sempre (ex.: API inacessível)

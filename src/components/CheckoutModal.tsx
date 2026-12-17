@@ -309,6 +309,39 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
     return () => cancelAnimationFrame(frame);
   }, [open, view, step.id]);
 
+  // No celular o teclado cobre o rodapé se o diálogo ficar em 100dvh do layout.
+  // A altura visível (visualViewport) mantém "Continuar" acima do teclado.
+  useEffect(() => {
+    if (!open) return;
+    const vv = window.visualViewport;
+    const apply = () => {
+      const el = document.querySelector<HTMLElement>("[data-checkout-shell]");
+      if (!el) return;
+      const mobile = window.innerWidth < 768 && !!vv;
+      const top = mobile ? `${vv.offsetTop}px` : "";
+      const height = mobile ? `${vv.height}px` : "";
+      if (el.style.top === top && el.style.height === height && el.style.maxHeight === height) return;
+      el.style.top = top;
+      el.style.height = height;
+      el.style.maxHeight = height;
+    };
+    apply();
+    vv?.addEventListener("resize", apply);
+    vv?.addEventListener("scroll", apply);
+    window.addEventListener("resize", apply);
+    return () => {
+      vv?.removeEventListener("resize", apply);
+      vv?.removeEventListener("scroll", apply);
+      window.removeEventListener("resize", apply);
+      const el = document.querySelector<HTMLElement>("[data-checkout-shell]");
+      if (el) {
+        el.style.top = "";
+        el.style.height = "";
+        el.style.maxHeight = "";
+      }
+    };
+  }, [open, view]);
+
   useEffect(() => {
     const row = document.getElementById("whatsapp_risk_row");
     if (!row) return;
@@ -324,6 +357,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       onOpenChange={(o) => (!loading ? onOpenChange(o) : undefined)}
     >
       <DialogContent
+        data-checkout-shell
         className={
           view === "embedded"
             ? "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white sm:max-w-none sm:p-0 sm:rounded-none md:left-1/2 md:top-1/2 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button]:top-3 [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100"
@@ -540,37 +574,14 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
               </div>
             </div>
 
-            {step.id !== "plan" && (
-              <div className="hidden items-center gap-3 px-6 pb-4 md:flex">
-                {safeIndex > 0 && (
-                  <button
-                    type="button"
-                    onClick={goBack}
-                    disabled={loading}
-                    className="rounded-xl border border-white/15 px-4 py-3 text-sm font-medium text-white/70 transition-all hover:border-white/30 hover:bg-white/5 hover:text-white disabled:opacity-50"
-                  >
-                    Voltar
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  onMouseDown={(e) => e.preventDefault()}
-                  className="lp-shimmer relative flex-1 overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_20px_hsl(239_84%_62%/0.4)] transition-all duration-300 hover:shadow-[0_0_48px_hsl(239_84%_62%/0.7)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <span className="relative z-10">{loading ? "Preparando..." : "Continuar"}</span>
-                </button>
-              </div>
-            )}
-
             {step.id === "plan" ? (
               <footer className="shrink-0 space-y-3 border-t border-white/10 px-6 py-4">
                 <div
                   id="whatsapp_risk_row"
-                  className="flex items-start gap-2.5"
                   data-testid="whatsapp-risk-notice"
+                  className="flex items-start gap-2"
                 >
-                  <label className="-ml-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center">
+                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center">
                     <Checkbox
                       id="whatsapp_risk"
                       checked={riskAccepted}
@@ -579,21 +590,39 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                         setFieldError("");
                       }}
                       aria-describedby="whatsapp_risk_text"
-                      className="h-4 w-4 border-white/30 data-[state=checked]:bg-primary data-[state=checked]:text-white"
+                      className="h-6 w-6 border-white/30 data-[state=checked]:bg-primary data-[state=checked]:text-white"
                     />
-                  </label>
-                  <p id="whatsapp_risk_text" className="text-xs font-normal leading-snug text-white/70">
-                    <label htmlFor="whatsapp_risk" className="cursor-pointer">{WHATSAPP_RISK_CHECKBOX_BEFORE}</label>
+                  </span>
+                  <div id="whatsapp_risk_text" className="flex min-h-11 flex-1 flex-wrap items-center text-xs font-normal leading-snug text-white/70">
+                    <button
+                      type="button"
+                      className="min-h-11 py-2 text-left"
+                      onClick={() => {
+                        setRiskAccepted((accepted) => !accepted);
+                        setFieldError("");
+                      }}
+                    >
+                      {WHATSAPP_RISK_CHECKBOX_BEFORE}
+                    </button>
                     <a
                       href={WHATSAPP_RISK_TERMS_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-semibold text-primary hover:underline"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
                     >
                       {WHATSAPP_RISK_CHECKBOX_LINK}
                     </a>
-                    <label htmlFor="whatsapp_risk" className="cursor-pointer">{WHATSAPP_RISK_CHECKBOX_AFTER}</label>
-                  </p>
+                    <button
+                      type="button"
+                      className="min-h-11 py-2 text-left"
+                      onClick={() => {
+                        setRiskAccepted((accepted) => !accepted);
+                        setFieldError("");
+                      }}
+                    >
+                      {WHATSAPP_RISK_CHECKBOX_AFTER}
+                    </button>
+                  </div>
                 </div>
                 {fieldError === WHATSAPP_RISK_REQUIRED_MESSAGE && (
                   <p className="text-xs text-red-400" role="alert">
@@ -632,7 +661,27 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 </button>
               </footer>
             ) : (
-              <footer className="shrink-0 border-t border-white/10 px-6 py-4">
+              <footer className="shrink-0 border-t border-white/10 px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <div className="mb-3 flex items-center gap-3">
+                  {safeIndex > 0 && (
+                    <button
+                      type="button"
+                      onClick={goBack}
+                      disabled={loading}
+                      className="min-h-12 rounded-xl border border-white/15 px-4 text-sm font-medium text-white/70 transition-all hover:border-white/30 hover:bg-white/5 hover:text-white disabled:opacity-50"
+                    >
+                      Voltar
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    data-testid="checkout-continue"
+                    disabled={loading}
+                    className="lp-shimmer relative min-h-12 flex-1 overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_20px_hsl(239_84%_62%/0.4)] transition-all duration-300 hover:shadow-[0_0_48px_hsl(239_84%_62%/0.7)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span className="relative z-10">{loading ? "Preparando..." : "Continuar"}</span>
+                  </button>
+                </div>
                 <div className="mb-2 flex items-center justify-between gap-3 text-xs text-white/55">
                   <span>
                     Etapa {safeIndex + 1} de {steps.length} · {step.label}

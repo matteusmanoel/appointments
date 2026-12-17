@@ -183,4 +183,26 @@ describe("CheckoutModal: aceite do aviso do WhatsApp antes de pagar", () => {
       }),
     );
   });
+
+  it("Continuar fica no rodapé, sem a classe que escondia o botão no celular", () => {
+    render(<CheckoutModal open onOpenChange={() => {}} />);
+    const button = screen.getByTestId("checkout-continue");
+    expect(button.textContent).toMatch(/Continuar/);
+    const rowClass = button.parentElement?.className.split(/\s+/) ?? [];
+    expect(rowClass).not.toContain("hidden");
+    expect(rowClass).toContain("flex");
+  });
+
+  it("tocar no texto do aviso marca o aceite; o link dos termos não marca", () => {
+    render(<CheckoutModal open onOpenChange={() => {}} />);
+    fillAndReachPlan();
+    const box = screen.getByRole("checkbox");
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: /Li e aceito os/ }));
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    const terms = screen.getByTestId("whatsapp-risk-notice").querySelector("a");
+    expect(terms).toBeTruthy();
+    fireEvent.click(terms!);
+    expect(box.getAttribute("aria-checked")).toBe("true");
+  });
 });
