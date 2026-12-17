@@ -17,6 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { BillingPlan } from "@/lib/api";
 import { LoadingState } from "@/components/LoadingState";
 import { CheckoutModal } from "@/components/CheckoutModal";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SUPPORT_EMAIL } from "@/lib/support-contact";
 import { WhatsAppFloatingButton } from "@/components/WhatsAppFloatingButton";
@@ -832,6 +833,16 @@ export default function Landing() {
 
       <SiteFooter />
       <CheckoutModal open={showCheckout} onOpenChange={setShowCheckout} initialPlan={checkoutInitialPlan} />
+      {import.meta.env.DEV && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "pwa" && (
+        <div className="fixed inset-x-0 top-0 z-[80] bg-background p-4">
+          <InstallPrompt force variant="ios" />
+        </div>
+      )}
+      {import.meta.env.DEV && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "pwa-android" && (
+        <div className="fixed inset-x-0 top-0 z-[80] bg-background p-4">
+          <InstallPrompt force variant="android" />
+        </div>
+      )}
       <WhatsAppFloatingButton />
       <StickyCtaBar className="md:hidden" onCtaClick={() => openCheckout()} />
     </div>

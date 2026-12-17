@@ -7,6 +7,7 @@ import { formatPhoneBR, parsePhoneBR } from "@/lib/input-masks";
 import { hasPro } from "@/lib/plan";
 import { useAuth } from "@/contexts/AuthContext";
 import { Key, Plus, Trash2, Copy, Check, Loader2, AlertCircle } from "lucide-react";
+import { InfoHint } from "@/components/InfoHint";
 import { EmptyState } from "@/components/EmptyState";
 import {
   Dialog,
@@ -119,21 +120,21 @@ function ApiKeysTab() {
             <Key className="h-5 w-5 text-primary" aria-hidden />
           </div>
           <div>
-            <h3 className="font-semibold text-foreground">Chaves de API</h3>
-            <p className="text-sm text-muted-foreground">
-              Use no header <code className="text-xs bg-muted px-1 rounded">X-API-Key</code> nas requisições (n8n, integrações).
-            </p>
+            <h3 className="flex items-center gap-1 font-semibold text-foreground">
+              Chaves de API
+              <InfoHint text="Envie no header X-API-Key nas requisições do n8n e de outras integrações." />
+            </h3>
+            <p className="text-sm text-muted-foreground">Uma chave por integração.</p>
           </div>
         </div>
 
         <div className="rounded-xl border border-border/60 bg-card/50 p-4 space-y-3">
           <div>
-            <h4 className="text-sm font-medium text-foreground">Webhook n8n (agente)</h4>
-            <p className="text-sm text-muted-foreground mt-1">
-              Com a <strong className="font-medium text-foreground">IA nativa desligada</strong> no servidor, a API chama esta{" "}
-              <strong className="font-medium text-foreground">Production URL</strong> do nó Webhook do fluxo no n8n (ex.: fluxo
-              Uazapi). Cole a URL completa (https). Deixe vazio para usar apenas a variável global do servidor, se existir.
-            </p>
+            <h4 className="flex items-center gap-1 text-sm font-medium text-foreground">
+              Webhook n8n
+              <InfoHint text="Com a IA nativa desligada, a API chama esta Production URL do n8n. Cole o https completo. Vazio usa a variável global do servidor." />
+            </h4>
+            <p className="mt-1 text-sm text-muted-foreground">URL de produção do fluxo.</p>
           </div>
           {n8nWebhookError && (
             <Alert variant="destructive">
@@ -621,18 +622,15 @@ export default function Integracoes() {
         <h1 className="text-2xl font-semibold text-foreground">
           Integrações
         </h1>
-        <p className="text-muted-foreground mt-1">
-          {nativeAiUiEnabled ? (
-            <>
-              Conecte WhatsApp (IA), configure horários, chaves de API e notificações. Use o header{" "}
-              <code className="text-xs bg-muted px-1 rounded">X-API-Key</code> nas requisições.
-            </>
-          ) : (
-            <>
-              Conecte WhatsApp, configure horários e chaves de API para integrações (ex.: n8n). Use o header{" "}
-              <code className="text-xs bg-muted px-1 rounded">X-API-Key</code> nas requisições.
-            </>
-          )}
+        <p className="mt-1 flex items-center gap-1 text-muted-foreground">
+          WhatsApp, horários e chaves.
+          <InfoHint
+            text={
+              nativeAiUiEnabled
+                ? "Conecte o WhatsApp, ajuste o assistente e use X-API-Key nas integrações."
+                : "Conecte o WhatsApp e use X-API-Key nas integrações, como o n8n."
+            }
+          />
         </p>
       </div>
 

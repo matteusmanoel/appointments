@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPhoneAsTyped, formatPhoneBR } from "./input-masks";
+import { formatPhoneAsTyped, formatPhoneBR, toBrazilInternationalDigits } from "./input-masks";
 
 describe("formatPhoneAsTyped", () => {
   it("formats a Brazilian number", () => {
@@ -16,6 +16,13 @@ describe("formatPhoneAsTyped", () => {
     expect(formatPhoneAsTyped("4598823")).toBe("(45) 98823");
     const shown = formatPhoneAsTyped("4598823");
     expect(formatPhoneAsTyped(shown.slice(0, -1))).toBe("(45) 9882");
+  });
+
+  it("manda o DDI 55 para o pareamento brasileiro", () => {
+    expect(toBrazilInternationalDigits("45988230845")).toBe("5545988230845");
+    expect(toBrazilInternationalDigits("(11) 98888-7777")).toBe("5511988887777");
+    expect(toBrazilInternationalDigits("5545988230845")).toBe("5545988230845");
+    expect(toBrazilInternationalDigits("")).toBe("");
   });
 
   it("does not strip a foreign prefix or extra characters", () => {

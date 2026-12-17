@@ -33,31 +33,32 @@ describe("Pagamento confirmado", () => {
   beforeEach(() => {
     loginWithToken.mockReset();
     loginWithToken.mockResolvedValue(undefined);
-    getSession.mockClear();
+    getSession.mockReset();
+    getSession.mockResolvedValue({ email: "mateus@example.com", token: "jwt-1", barbershop_name: "NavalhIA do Mateus" });
   });
 
-  it("mostra só o próximo passo e entra no painel ao clicar", async () => {
+  it("entra no painel assim que o token chega, sem tela intermediária", async () => {
     renderPage();
-    const button = await screen.findByRole("button", { name: "Entrar no painel" });
-    expect(screen.getByRole("heading", { name: "Pagamento confirmado" })).toBeInTheDocument();
-    expect(screen.getByText("Na próxima tela você define sua senha.")).toBeInTheDocument();
-    expect(screen.getByText("mateus@example.com")).toBeInTheDocument();
-    expect(screen.getByText(/Suporte:/)).toBeInTheDocument();
-    expect(screen.queryByText(/Próximos passos/)).toBeNull();
-    expect(screen.queryByText("Entrando...")).toBeNull();
-
-    fireEvent.click(button);
-
     await waitFor(() => expect(screen.getByText("painel")).toBeInTheDocument());
     expect(loginWithToken).toHaveBeenCalledWith("jwt-1", { skipRefetch: true });
+    expect(screen.queryByRole("button", { name: "Entrar no painel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Atualizar" })).toBeNull();
   });
 
   it("se o login falha, o botão volta a poder ser clicado", async () => {
     loginWithToken.mockRejectedValueOnce(new Error("falhou"));
     renderPage();
     const button = await screen.findByRole("button", { name: "Entrar no painel" });
+    expect(button).toBeEnabled();
     fireEvent.click(button);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Entrar no painel" })).toBeEnabled());
-    expect(screen.queryByText("painel")).toBeNull();
+    await waitFor(() => expect(screen.getByText("painel")).toBeInTheDocument());
+    expect(loginWithToken).toHaveBeenCalledTimes(2);
+  });
+
+  it("enquanto o acesso não fica pronto, mostra preparando e não oferece Atualizar", async () => {
+    getSession.mockResolvedValue({ email: "mateus@example.com", message: "aguarde" });
+    renderPage();
+    expect(await screen.findByText("Preparando seu painel...")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Atualizar" })).toBeNull();
   });
 });

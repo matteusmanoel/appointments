@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, useFieldArray } from "react-hook-form";
 import { Link } from "react-router-dom";
+import { InfoHint } from "@/components/InfoHint";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format } from "date-fns";
@@ -323,10 +324,11 @@ function NotificationsTabContent({
           <Bell className="h-5 w-5 text-primary" aria-hidden />
         </div>
         <div>
-          <h3 className="text-base font-semibold text-foreground md:text-lg">Notificações</h3>
-          <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-            Lembretes e follow-ups automáticos por WhatsApp. Requer número conectado e worker em execução.
-          </p>
+          <h3 className="flex items-center gap-1 text-base font-semibold text-foreground md:text-lg">
+            Notificações
+            <InfoHint text="Precisa do WhatsApp conectado e do envio automático ligado." />
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">Lembretes automáticos no WhatsApp.</p>
         </div>
       </div>
 
@@ -1118,12 +1120,11 @@ export function WhatsAppSetupStepper({
                   <Calendar className="h-5 w-5 text-primary" aria-hidden />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-foreground md:text-lg">
+                  <h3 className="flex items-center gap-1 text-base font-semibold text-foreground md:text-lg">
                     Horários de funcionamento
+                    <InfoHint text="O assistente não sugere horário fora do expediente, feriado ou fechamento." />
                   </h3>
-                  <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-                    Configure dias, horários e exceções (feriados, fechamentos). O assistente usa essas informações para não sugerir horários fora do expediente.
-                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">Dias, horários e exceções.</p>
                 </div>
               </div>
 
@@ -1583,10 +1584,11 @@ export function WhatsAppSetupStepper({
                   <Brain className="h-5 w-5 text-primary" aria-hidden />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-foreground">Cérebro</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Tom de voz e comportamentos do assistente de IA.
-                  </p>
+                  <h3 className="flex items-center gap-1 font-semibold text-foreground">
+                    Cérebro
+                    <InfoHint text="Tom de voz, regras e o que o assistente pode falar." />
+                  </h3>
+                  <p className="text-sm text-muted-foreground">Como o assistente fala.</p>
                 </div>
               </div>
               <div className="space-y-6">
@@ -1871,8 +1873,9 @@ export function WhatsAppSetupStepper({
                   ) : (
                   <Card className="border-border/60 bg-card/50">
                     <CardContent className="p-4 sm:p-6 space-y-4">
-                      <p className="text-sm text-muted-foreground">
-                        Anexe documentos (PDF, Word, texto) para o agente usar nas respostas. Eles são processados e indexados em alguns minutos.
+                      <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                        Documentos que o assistente consulta.
+                        <InfoHint text="PDF, Word ou texto. A indexação leva alguns minutos." />
                       </p>
                       {knowledgeConfig?.storage_configured !== true && (
                         <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200">

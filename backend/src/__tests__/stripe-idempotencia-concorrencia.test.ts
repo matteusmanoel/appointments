@@ -424,4 +424,33 @@ describe("Stripe: idempotência atômica do evento e provisionamento único por 
     const row = await pool.query("SELECT processed_at FROM public.stripe_events WHERE event_id = $1", [evt.id]);
     expect(row.rows[0].processed_at).toBeTruthy();
   });
+
+  it("revisão manual encerra o polling (não fica 202)", () => {
+    expect(billing.sessionStillProvisioning({ kind: "review", reason: "email_de_tenant_com_assinatura_ativa_de_outro_cliente", barbershopId: null })).toBe(false);
+    expect(billing.sessionStillProvisioning({ kind: "created", barbershopId: "x" })).toBe(true);
+    expect(billing.sessionStillProvisioning(null)).toBe(true);
+  });
+
+  it("POST /checkout e /checkout_embedded recusam e-mail de conta não encerrada", async (ctx) => {
+    if (!ok) return ctx.skip();
+    const cus = newCustomer("dupmail");
+    await billing.provisionFromCheckoutSession(session(cus));
+    const email = emailOf(cus);
+    expect(await billing.emailHasActiveAccount(email.toUpperCase())).toBe(true);
+    const body = {
+      barbershop_name: "Outra Navalha",
+      phone: "11988887777",
+      email: email.toUpperCase(),
+      plan: "pro" as const,
+      whatsapp_risk_accepted: true,
+    };
+    const blocked = await request(app).post("/api/billing/checkout").send(body);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toMatch(/já possui uma conta ativa/);
+    const embedded = await request(app).post("/api/billing/checkout_embedded").send(body);
+    expect(embedded.status).toBe(409);
+
+    await pool.query("UPDATE public.barbershops SET subscription_status = 'canceled' WHERE stripe_customer_id = $1", [cus]);
+    expect(await billing.emailHasActiveAccount(`  ${email}  `)).toBe(false);
+  });
 });

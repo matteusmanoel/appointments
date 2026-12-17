@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render as renderRtl, screen } from "@testing-library/react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectTab } from "./ConnectTab";
 
@@ -9,6 +10,10 @@ vi.hoisted(() => {
     disconnect() {}
   };
 });
+
+function render(ui: React.ReactElement) {
+  return renderRtl(<TooltipProvider>{ui}</TooltipProvider>);
+}
 
 type Props = React.ComponentProps<typeof ConnectTab>;
 
@@ -92,7 +97,11 @@ describe("ConnectTab: contagem regressiva só depois que o QR aparece", () => {
     expect(screen.getByText("10s")).toBeTruthy(); // sem QR: tempo cheio
     expect(onExpired).not.toHaveBeenCalled();
 
-    rerender(<ConnectTab {...base} statusData={{ qr: "AAAA" }} />);
+    rerender(
+      <TooltipProvider>
+        <ConnectTab {...base} statusData={{ qr: "AAAA" }} />
+      </TooltipProvider>,
+    );
     act(() => {
       vi.advanceTimersByTime(4000);
     });
@@ -149,5 +158,47 @@ describe("ConnectTab: texto de uso com saída de upgrade", () => {
     expect(screen.getByText(/Uso de IA em 80%/)).toBeTruthy();
     expect(screen.getByText(/para evitar bloqueio/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Faça upgrade/i }).getAttribute("href")).toBe("/app/planos");
+  });
+});
+
+describe("ConnectTab: pareamento QR ou código", () => {
+  it("envia o número brasileiro com DDI 55", () => {
+    const onStart = vi.fn();
+    render(<ConnectTab {...props({ onStart, whatsappPhone: "45988230845" })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Conectar WhatsApp/ }));
+    expect(onStart).toHaveBeenCalledWith("5545988230845");
+  });
+
+  it("não mostra QR e código ao mesmo tempo", () => {
+    render(
+      <ConnectTab
+        {...props({
+          pairingActive: true,
+          statusData: { qr: "AAAA", pairingCode: "5G11-TJJG" },
+        })}
+      />,
+    );
+    expect(screen.getByAltText(/QR Code/)).toBeTruthy();
+    expect(screen.queryByText("5G11-TJJG")).toBeNull();
+  });
+
+  it("com número informado, mostra só o código", () => {
+    const onStart = vi.fn();
+    const view = render(<ConnectTab {...props({ onStart, whatsappPhone: "45988230845" })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Conectar WhatsApp/ }));
+    view.rerender(
+      <TooltipProvider>
+        <ConnectTab
+          {...props({
+            onStart,
+            whatsappPhone: "45988230845",
+            pairingActive: true,
+            statusData: { qr: "AAAA", pairingCode: "5G11-TJJG" },
+          })}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("5G11-TJJG")).toBeTruthy();
+    expect(screen.queryByAltText(/QR Code/)).toBeNull();
   });
 });
