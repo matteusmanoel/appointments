@@ -437,7 +437,7 @@ export default function Clientes() {
                 {(client.no_show_count ?? 0) > 0 && (
                   <div className="flex items-center gap-1.5 mt-3 pt-3 border-t border-border text-xs text-amber-600 dark:text-amber-400">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    {client.no_show_count} no-show{(client.no_show_count ?? 0) > 1 ? "s" : ""}
+                    {client.no_show_count} {(client.no_show_count ?? 0) > 1 ? "faltas" : "falta"}
                   </div>
                 )}
               </div>

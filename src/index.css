@@ -611,4 +611,118 @@
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     background: hsl(var(--muted-foreground));
   }
+
+  /* Stripe Embedded Checkout: o iframe cresce com o formulário e o pai rola.
+     Sem isso, overflow:hidden no modal cortava o botão de pagar no celular. */
+  .checkout-embedded,
+  .checkout-embedded > div {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .checkout-embedded iframe {
+    width: 100% !important;
+    max-width: 100% !important;
+    border: 0;
+    display: block;
+  }
+}
+
+/* Tour de setup (driver.js). O CSS padrão é um cartão branco, ilegível no tema escuro. */
+.driver-popover.navalhia-tour-popover {
+  --tour-bg: hsl(var(--popover));
+  --tour-fg: hsl(var(--popover-foreground));
+  background-color: var(--tour-bg);
+  color: var(--tour-fg);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-elevated);
+  max-width: min(20rem, calc(100vw - 1.5rem));
+  padding: 1rem;
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-title {
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: hsl(var(--foreground));
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-description {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: hsl(var(--muted-foreground));
+  margin-top: 0.35rem;
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-progress-text {
+  font-family: inherit;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-footer {
+  margin-top: 0.85rem;
+  gap: 0.5rem;
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-footer button {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-shadow: none;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.45rem 0.7rem;
+  border: 1px solid transparent;
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-next-btn {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-prev-btn {
+  background-color: transparent;
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border));
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-close-btn {
+  color: hsl(var(--muted-foreground));
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-arrow {
+  border-color: var(--tour-bg);
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-arrow-side-left {
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  border-top-color: transparent;
+  border-left-color: var(--tour-bg);
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-arrow-side-right {
+  border-left-color: transparent;
+  border-bottom-color: transparent;
+  border-top-color: transparent;
+  border-right-color: var(--tour-bg);
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-arrow-side-top {
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+  border-top-color: var(--tour-bg);
+}
+
+.driver-popover.navalhia-tour-popover .driver-popover-arrow-side-bottom {
+  border-left-color: transparent;
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: var(--tour-bg);
 }

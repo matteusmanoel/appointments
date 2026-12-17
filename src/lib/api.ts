@@ -173,7 +173,7 @@ export const billingApi = {
 
 export const authApi = {
   me: () =>
-    api<AuthProfile>("/api/auth/me"),
+    api<AuthProfile>("/api/auth/me", { cache: "no-store" }),
   changePassword: (body: { current_password: string; new_password: string }) =>
     api<void>("/api/auth/password", { method: "PATCH", body: JSON.stringify(body) }),
   setFirstPassword: (newPassword: string) =>

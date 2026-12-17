@@ -27,8 +27,11 @@ export function MainLayout({ children }: MainLayoutProps) {
     if (tourRunRef.current || !profile) return;
     if (profile.must_change_password) return;
     if (!shouldRunSetupTour()) return;
-    tourRunRef.current = true;
+    // Não marca como rodado antes do timeout: um refetch do perfil (ex.: depois da senha)
+    // desmonta o efeito e cancelaria o tour para sempre.
     const t = setTimeout(() => {
+      if (tourRunRef.current || !shouldRunSetupTour()) return;
+      tourRunRef.current = true;
       runSetupTour();
     }, 400);
     return () => clearTimeout(t);

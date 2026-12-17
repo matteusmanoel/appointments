@@ -44,6 +44,7 @@ const forgotPasswordRateLimit = rateLimit({
 export const authRouter = Router();
 
 authRouter.get("/me", requireJwt, async (req: Request, res: Response): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
   const profileId = req.auth?.profileId;
   if (!profileId) {
     res.status(401).json({ error: "Unauthorized" });

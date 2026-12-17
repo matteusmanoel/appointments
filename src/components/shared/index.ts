@@ -1,4 +1,5 @@
 export { ChangePasswordModal } from "./ChangePasswordModal";
+export { FieldInfo } from "./FieldInfo";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { EntityActionsMenu } from "./EntityActionsMenu";
 export type { EntityAction } from "./EntityActionsMenu";
