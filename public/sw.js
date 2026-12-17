@@ -1,4 +1,4 @@
-const CACHE_NAME = "navalhia-v1";
+const CACHE_NAME = "navalhia-v2";
 const CORE_ASSETS = [
   "/",
   "/index.html",
@@ -45,6 +45,10 @@ self.addEventListener("fetch", (event) => {
 
   // Nunca interceptar HMR/módulos do Vite — cache stale duplica React context (useAuth fora do Provider).
   if (isLocal || isViteModule) return;
+
+  // API nunca entra no cache. Um /api/auth/me antigo reabria o modal de senha
+  // mesmo com must_change_password=false no banco. fetch cache: no-store não fura o SW.
+  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {

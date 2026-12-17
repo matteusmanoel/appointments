@@ -58,21 +58,32 @@ describe("Altere sua senha", () => {
     setFirstPassword.mockReset();
   });
 
+  it("localStorage antigo não abre o modal quando o /me diz que a senha já foi definida", async () => {
+    me.mockResolvedValue({ ...baseProfile, must_change_password: false });
+    render(
+      <AuthProvider>
+        <Harness />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(me).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId("flag")).toHaveTextContent("no"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("profile") || "{}").must_change_password).toBe(false);
+  });
+
   it("fecha o modal na hora e não reabre com um /me antigo", async () => {
     let releaseStale: (profile: AuthProfile) => void = () => {};
     const stale = new Promise<AuthProfile>((resolve) => {
       releaseStale = resolve;
     });
     let calls = 0;
-    let mustChange = true;
     me.mockImplementation(() => {
       calls += 1;
-      if (calls === 1) return stale;
-      return Promise.resolve({ ...baseProfile, must_change_password: mustChange });
+      if (calls === 1) return Promise.resolve({ ...baseProfile, must_change_password: true });
+      if (calls === 2) return stale;
+      return Promise.resolve({ ...baseProfile, must_change_password: false });
     });
-    setFirstPassword.mockImplementation(async () => {
-      mustChange = false;
-    });
+    setFirstPassword.mockResolvedValue(undefined);
 
     render(
       <AuthProvider>
