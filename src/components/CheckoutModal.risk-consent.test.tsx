@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Radix (checkbox/dialog) usa ResizeObserver, ausente no jsdom.
@@ -38,7 +39,8 @@ describe("CheckoutModal: aceite do aviso do WhatsApp antes de pagar", () => {
     fillAndReachPlan();
     expect(screen.getByTestId("whatsapp-risk-notice").textContent).toContain(WHATSAPP_RISK_NOTICE_TEXT);
     expect(screen.getByTestId("whatsapp-risk-notice").querySelector("a")?.getAttribute("href")).toBe("/termos");
-    expect(screen.queryByRole("button", { name: "Voltar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeTruthy();
+    expect(screen.getByTestId("checkout-progress")).toBeTruthy();
     const box = screen.getByRole("checkbox");
     expect(box.getAttribute("aria-checked")).toBe("false");
     expect((screen.getByRole("button", { name: /Ir para pagamento/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -191,6 +193,23 @@ describe("CheckoutModal: aceite do aviso do WhatsApp antes de pagar", () => {
     const rowClass = button.parentElement?.className.split(/\s+/) ?? [];
     expect(rowClass).not.toContain("hidden");
     expect(rowClass).toContain("flex");
+  });
+
+  it("409 de e-mail já cadastrado aponta para o login", async () => {
+    createCheckout.mockRejectedValueOnce(
+      Object.assign(new Error("Este e-mail já possui uma conta ativa. Faça login ou recupere sua senha."), { status: 409 }),
+    );
+    render(
+      <MemoryRouter>
+        <CheckoutModal open onOpenChange={() => {}} />
+      </MemoryRouter>,
+    );
+    fillAndReachPlan();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /Ir para pagamento/ }));
+    const link = await screen.findByRole("link", { name: "Fazer login" });
+    expect(link.getAttribute("href")).toBe("/login");
+    expect(screen.getByText(/já possui uma conta ativa/)).toBeTruthy();
   });
 
   it("tocar no texto do aviso marca o aceite; o link dos termos não marca", () => {

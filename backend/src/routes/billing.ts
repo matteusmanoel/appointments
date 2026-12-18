@@ -410,6 +410,35 @@ export type ProvisionOutcome =
 /** Status de assinatura que NÃO está mais valendo: só nesse caso um novo pagamento com o mesmo e-mail reativa o tenant antigo. */
 const TERMINAL_SUBSCRIPTION_STATUSES = new Set(["canceled", "unpaid", "incomplete_expired"]);
 
+export const ACTIVE_ACCOUNT_CHECKOUT_ERROR =
+  "Este e-mail já possui uma conta ativa. Faça login ou recupere sua senha.";
+
+/** Conta já existente e ainda válida: não abre outro Checkout (evita uma segunda assinatura no mesmo e-mail). */
+export async function emailHasActiveAccount(email: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  const r = await pool.query<{ subscription_status: string | null }>(
+    `SELECT b.subscription_status
+       FROM public.profiles p
+       JOIN public.barbershops b ON b.id = p.barbershop_id
+      WHERE LOWER(TRIM(p.email)) = $1
+     UNION
+     SELECT b.subscription_status
+       FROM public.barbershops b
+      WHERE LOWER(TRIM(COALESCE(b.email, ''))) = $1`,
+    [normalized],
+  );
+  return r.rows.some((row) => !TERMINAL_SUBSCRIPTION_STATUSES.has(row.subscription_status ?? ""));
+}
+
+/**
+ * `review` não vai criar o acesso deste pagamento. 202 eterno faz o onboarding
+ * ficar em "Atualizar" para sempre; 409 manda a pessoa entrar na conta que já existe.
+ */
+export function sessionStillProvisioning(outcome: ProvisionOutcome | null | undefined): boolean {
+  return outcome?.kind !== "review";
+}
+
 /** Só registra o domínio do e-mail no log (nada de endereço completo). */
 function maskEmail(email: string): string {
   const at = email.indexOf("@");
@@ -715,6 +744,10 @@ billingRouter.post("/checkout", async (req: Request, res: Response): Promise<voi
     return;
   }
   const { barbershop_name, cnpj, phone, email, contact_name, plan, extra_numbers: rawExtras } = parsed.data;
+  if (await emailHasActiveAccount(email)) {
+    res.status(409).json({ error: ACTIVE_ACCOUNT_CHECKOUT_ERROR, code: "account_exists" });
+    return;
+  }
   const priceId = plan ? getPriceIdForPlan(plan) : config.stripePriceId || null;
   if (!priceId) {
     res.status(503).json({ error: "Checkout não configurado (STRIPE_PRICE_ID ou planos)" });
@@ -771,6 +804,10 @@ billingRouter.post("/checkout_embedded", async (req: Request, res: Response): Pr
     return;
   }
   const { barbershop_name, cnpj, phone, email, contact_name, plan, extra_numbers: rawExtras } = parsed.data;
+  if (await emailHasActiveAccount(email)) {
+    res.status(409).json({ error: ACTIVE_ACCOUNT_CHECKOUT_ERROR, code: "account_exists" });
+    return;
+  }
   const priceId = getPriceIdForPlan(plan);
   if (!priceId) {
     res.status(503).json({ error: "Checkout não configurado (STRIPE_PRICE_ID ou planos)" });
@@ -938,11 +975,12 @@ billingRouter.get("/session", async (req: Request, res: Response): Promise<void>
       "SELECT id, name, email FROM public.barbershops WHERE stripe_customer_id = $1 LIMIT 1",
       [stripeCustomerId]
     );
+    let provisionOutcome: ProvisionOutcome | null = null;
     if (shopRow.rows.length === 0) {
       // Webhook may still be provisioning (race) or may be misconfigured.
       // Fallback: provision synchronously so onboarding doesn't depend on email delivery.
       try {
-        await provisionFromCheckoutSession(session);
+        provisionOutcome = await provisionFromCheckoutSession(session);
       } catch (e) {
         console.error("[billing/session] fallback provisioning failed:", e);
       }
@@ -952,6 +990,14 @@ billingRouter.get("/session", async (req: Request, res: Response): Promise<void>
         [stripeCustomerId]
       );
       if (retryShop.rows.length === 0) {
+        if (!sessionStillProvisioning(provisionOutcome)) {
+          res.status(409).json({
+            error: "Pagamento confirmado. Este e-mail já tem cadastro: entre com seu e-mail e senha (ou use «Esqueci minha senha»).",
+            code: "login_required",
+            email,
+          });
+          return;
+        }
         res.status(202).json({
           email,
           message: "Pagamento confirmado. Aguarde enquanto estamos criando seu acesso…",
@@ -976,7 +1022,7 @@ billingRouter.get("/session", async (req: Request, res: Response): Promise<void>
       // If the barbershop exists but the profile isn't visible yet, attempt fallback provisioning too.
       // (idempotent due to stripe_customer_id check inside provisionFromCheckoutSession).
       try {
-        await provisionFromCheckoutSession(session);
+        provisionOutcome = await provisionFromCheckoutSession(session);
       } catch (e) {
         console.error("[billing/session] fallback provisioning (profile) failed:", e);
       }
@@ -990,6 +1036,14 @@ billingRouter.get("/session", async (req: Request, res: Response): Promise<void>
         [barbershopId, email]
       );
       if (retryProfile.rows.length === 0) {
+        if (!sessionStillProvisioning(provisionOutcome)) {
+          res.status(409).json({
+            error: "Pagamento confirmado. Este e-mail já tem cadastro: entre com seu e-mail e senha (ou use «Esqueci minha senha»).",
+            code: "login_required",
+            email,
+          });
+          return;
+        }
         res.status(202).json({
           email,
           barbershop_name: barbershopName,

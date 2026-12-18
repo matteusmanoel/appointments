@@ -10,6 +10,7 @@ import { ChangePasswordModal } from "@/components/shared";
 import { AiUsageAlertBadge } from "@/components/layout/AiUsageAlertBadge";
 import { shouldRunSetupTour, runSetupTour } from "@/lib/setup-tour";
 import { MobilePageTitleProvider } from "./mobile-page-title";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -90,6 +91,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         )}
       >
         <div className="w-full p-4 md:py-8 md:pr-8 md:pl-0">
+          <InstallPrompt />
           {profile?.billing_alert && (
             <div
               role="alert"

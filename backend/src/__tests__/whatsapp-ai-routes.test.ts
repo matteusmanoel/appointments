@@ -45,6 +45,8 @@ describe("WhatsApp AI routes", () => {
     expect(res.body).toHaveProperty("timezone");
     expect(res.body).toHaveProperty("agent_profile");
     expect(res.body).toHaveProperty("additional_instructions");
+    expect(res.body).toHaveProperty("booking_buffer_minutes");
+    expect(typeof res.body.booking_buffer_minutes).toBe("number");
   });
 
   it("PUT /api/integrations/whatsapp/ai-settings accepts agent_profile", async () => {
@@ -55,10 +57,12 @@ describe("WhatsApp AI routes", () => {
       .send({
         agent_profile: { tonePreset: "formal", emojiLevel: "low" },
         additional_instructions: null,
+        booking_buffer_minutes: 10,
       })
       .expect(200);
     expect(res.body.agent_profile).toBeDefined();
     expect(res.body.agent_profile.tonePreset).toBe("formal");
+    expect(res.body.booking_buffer_minutes).toBe(10);
   });
 
   it("POST /api/integrations/whatsapp/ai-settings/publish creates version", async () => {

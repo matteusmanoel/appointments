@@ -11,7 +11,10 @@ describe("service worker", () => {
     const cacheMatch = source.indexOf("caches.match(request)");
     expect(apiGuard).toBeGreaterThan(0);
     expect(apiGuard).toBeLessThan(cacheMatch);
-    expect(source).toContain('const CACHE_NAME = "navalhia-v2"');
+    expect(source).toContain('const CACHE_NAME = "navalhia-v3"');
+    expect(source).toContain('"/logo-v5.png"');
+    expect(source).not.toContain("logo-app.svg");
     expect(source).not.toContain("navalhia-v1");
+    expect(source).not.toContain("navalhia-v2");
   });
 });

@@ -105,3 +105,19 @@ export function phoneForStorage(raw: string | null | undefined): string {
   }
   return digits;
 }
+
+/**
+ * Número enviado à Uazapi em POST /instance/connect.
+ * Nacional de 10 ou 11 dígitos (ex.: 45988230845) vira 55 + DDD + número.
+ * Sem o 55, o WhatsApp lê o DDD 45 como Dinamarca (+45) e o pareamento falha.
+ * Número que já começa com 55, ou outro DDI com 12+ dígitos, não ganha outro 55.
+ */
+export function phoneForUazapiConnect(raw: string | null | undefined): string | undefined {
+  const digits = normalizeDigits(raw);
+  if (!digits || digits.length < 10 || digits.length > 15) return undefined;
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+    return canonicalizeBrPhoneDigits(digits) ?? digits;
+  }
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+  return digits;
+}

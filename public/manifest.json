@@ -1,8 +1,8 @@
 {
   "name": "NavalhIA",
   "short_name": "NavalhIA",
-  "description": "Gestao inteligente para barbearias",
-  "start_url": "/",
+  "description": "Gestão inteligente para barbearias",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0b0f19",
