@@ -10,6 +10,7 @@ import { ChangePasswordModal } from "@/components/shared";
 import { AiUsageAlertBadge } from "@/components/layout/AiUsageAlertBadge";
 import { shouldRunSetupTour, runSetupTour } from "@/lib/setup-tour";
 import { MobilePageTitleProvider } from "./mobile-page-title";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 
 interface MainLayoutProps {
@@ -90,7 +91,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           "transition-[padding-left] duration-200 ease-in-out motion-reduce:transition-none",
         )}
       >
-        <div className="w-full p-4 md:py-8 md:pr-8 md:pl-0">
+        <div className="w-full p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:py-8 md:pr-8 md:pl-0 md:pb-8">
           <InstallPrompt />
           {profile?.billing_alert && (
             <div
@@ -110,6 +111,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           <MobilePageTitleProvider value={mobileTitleValue}>{children}</MobilePageTitleProvider>
         </div>
       </main>
+      <MobileBottomNav onOpenMenu={() => setSheetOpen(true)} />
     </div>
   );
 }
