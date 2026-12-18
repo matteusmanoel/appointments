@@ -213,7 +213,9 @@ whatsappRouter.get("/status", async (req: Request, res: Response): Promise<void>
       res.json(result);
     } catch (e) {
       if (e instanceof WhatsAppNotConnectedError) {
-        res.status(404).json({ error: "No WhatsApp connection found" });
+        // Barbearia autenticada que ainda não criou instância: estado explícito de desconectado (200),
+        // igual ao GET /api/integrations/whatsapp, em vez de 404 (que o painel tratava como erro).
+        res.json({ status: "disconnected", connected: false });
         return;
       }
       throw e;

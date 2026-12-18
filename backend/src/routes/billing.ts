@@ -764,6 +764,7 @@ billingRouter.post("/checkout", async (req: Request, res: Response): Promise<voi
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
+      locale: "pt-BR",
       customer_email: email,
       line_items: lineItems,
       success_url: `${appUrl}/onboarding?session_id={CHECKOUT_SESSION_ID}`,
@@ -824,6 +825,7 @@ billingRouter.post("/checkout_embedded", async (req: Request, res: Response): Pr
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       ui_mode: "embedded",
+      locale: "pt-BR",
       customer_email: email,
       line_items: lineItems,
       return_url: `${appUrl}/onboarding?session_id={CHECKOUT_SESSION_ID}`,
