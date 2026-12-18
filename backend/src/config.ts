@@ -41,6 +41,9 @@ export const config = {
   uazapiAdminToken: optional("UAZAPI_ADMIN_TOKEN", ""),
   uazapiWebhookPublicUrl: optional("UAZAPI_WEBHOOK_PUBLIC_URL", ""),
   uazapiRequireWebhook: optional("UAZAPI_REQUIRE_WEBHOOK", "").toLowerCase() === "true",
+  /** Instância Uazapi dedicada ao envio de OTP de recuperação de acesso. Nunca hardcode do token. */
+  uazapiOtpInstanceToken: optional("UAZAPI_OTP_INSTANCE_TOKEN", ""),
+  uazapiOtpInstanceName: optional("UAZAPI_OTP_INSTANCE_NAME", ""),
   evolutionApiUrl: optional("EVOLUTION_API_URL", ""),
   evolutionApiKey: optional("EVOLUTION_API_KEY", ""),
   evolutionWebhookPublicUrl: optional("EVOLUTION_WEBHOOK_PUBLIC_URL", ""),

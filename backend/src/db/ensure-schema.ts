@@ -27,6 +27,27 @@ export async function ensureCriticalSchema(): Promise<void> {
       )`
     )
     .catch(() => {});
+  // OTP de recuperação por WhatsApp/e-mail (ver supabase/migrations/20261218120000_password_reset_otps.sql).
+  await pool
+    .query(
+      `CREATE TABLE IF NOT EXISTS public.password_reset_otps (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+        channel text NOT NULL CHECK (channel IN ('whatsapp', 'email')),
+        code_hash text NOT NULL,
+        destination_mask text,
+        expires_at timestamptz NOT NULL,
+        consumed_at timestamptz,
+        attempts integer NOT NULL DEFAULT 0,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_password_reset_otps_profile ON public.password_reset_otps (profile_id, created_at DESC)`
+    )
+    .catch(() => {});
   await pool
     .query(
       `CREATE TABLE IF NOT EXISTS public.stripe_events (

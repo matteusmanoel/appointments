@@ -177,6 +177,15 @@ O portal hospedado **não aceita CSS do app**. O Manoel deve configurar em
 | `UAZAPI_BASE_URL` | Servidor Uazapi (já existente) | Sim |
 | `VITE_SHOW_DEV_FEATURES` | Mostra telas/tabs em desenvolvimento (default: oculto) | Não |
 
+> **Nota:** a sandbox bloqueia escrita em `.env.example` (guarda de arquivos `.env*`).
+> Adicionar manualmente ao `.env.example` antes do deploy:
+> ```
+> UAZAPI_OTP_INSTANCE_TOKEN=
+> UAZAPI_OTP_INSTANCE_NAME=
+> VITE_SHOW_DEV_FEATURES=
+> ```
+> (`UAZAPI_BASE_URL` já existe no `.env.example`.)
+
 ## Nova migration
 
 `supabase/migrations/20261218120000_password_reset_otps.sql` — idempotente

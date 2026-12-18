@@ -200,7 +200,21 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify({ token, new_password: newPassword }),
     }),
+  /** Pede um código OTP (WhatsApp principal, e-mail secundário). Devolve o canal usado e um destino mascarado. */
+  requestOtp: (email: string, channel: OtpChannel) =>
+    api<{ sent: boolean; channel: OtpChannel; destination_mask: string | null }>("/api/auth/otp/request", {
+      method: "POST",
+      body: JSON.stringify({ email, channel }),
+    }),
+  /** Verifica o código OTP e define a nova senha. */
+  verifyOtp: (email: string, code: string, newPassword: string) =>
+    api<void>("/api/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code, new_password: newPassword }),
+    }),
 };
+
+export type OtpChannel = "whatsapp" | "email";
 
 export type DeleteBarbershopResponse = { deleted: true; redirect: "login" } | { deleted: true; switch_to: string };
 export type DeleteAccountResponse = { deleted: true; redirect: "login" };
