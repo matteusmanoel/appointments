@@ -173,7 +173,14 @@ export default function Landing() {
   if (profile) return <Navigate to="/app" replace />;
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
+    <div
+      data-testid="landing-root"
+      data-theme-scope="dark"
+      // Dark fixo: a classe "dark" reescopa as variáveis CSS para o tema escuro mesmo se o <html>
+      // estiver em "light" (o forcedTheme do AppThemeProvider cobre também portais e modais).
+      className="dark min-h-screen bg-[hsl(0_0%_4%)] text-white flex flex-col overflow-x-clip"
+      style={{ colorScheme: "dark" }}
+    >
 
       {/* ================================================================ NAV */}
       <header
@@ -637,7 +644,7 @@ export default function Landing() {
 
                 <div className="relative flex h-full rounded-2xl bg-gradient-to-b from-primary/60 to-violet-500/30 p-px shadow-[0_0_56px_hsl(239_84%_62%/0.22)] transition-all duration-300 hover:scale-[1.02]">
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-[11px] font-semibold text-white shadow-[0_0_16px_hsl(239_84%_62%/0.5)]">
-                    Mais escolhido
+                    Recomendado
                   </div>
                   <div className="flex h-full w-full flex-col rounded-2xl bg-gradient-to-b from-[#12122a] to-[#0e0e0e] p-6">
                     <p className="mb-1 font-display text-lg font-bold text-white">Profissional</p>

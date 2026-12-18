@@ -33,22 +33,24 @@ function isMobileClient(): boolean {
 type Variant = "ios" | "android";
 
 /**
- * Convite para instalar o NavalhIA na tela de início.
- * Some em modo standalone, depois de dispensar, ou em desktop sem o evento do Chrome.
+ * Convite compacto (uma linha) para instalar o NavalhIA na tela de início.
+ * Exibido só no Dashboard para não empurrar CTAs de outras telas.
+ * Some em modo standalone, depois de dispensar (persistido em localStorage) ou em desktop sem o evento do Chrome.
  */
 export function InstallPrompt({ force = false, variant }: { force?: boolean; variant?: Variant }) {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(DISMISS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [standalone, setStandalone] = useState(false);
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      if (localStorage.getItem(DISMISS_KEY) === "1") setDismissed(true);
-    } catch {
-      /* ignore */
-    }
     setStandalone(isStandalone());
     const onPrompt = (event: Event) => {
       event.preventDefault();
@@ -91,40 +93,44 @@ export function InstallPrompt({ force = false, variant }: { force?: boolean; var
       role="region"
       aria-label="Instalar o app"
       data-testid="pwa-install-prompt"
-      className="mb-4 rounded-xl border border-border bg-card p-4 shadow-sm"
+      className="mb-3 flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2 shadow-sm"
     >
-      <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Smartphone className="h-4 w-4" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-foreground">Adicionar à tela de início</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">Abra o NavalhIA como um app.</p>
-        </div>
-        <button type="button" aria-label="Fechar" onClick={dismiss} className="rounded-md p-1 text-muted-foreground hover:text-foreground">
-          <X className="h-4 w-4" />
-        </button>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Smartphone className="h-4 w-4" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold leading-tight text-foreground">Adicionar à tela de início</p>
+        {ios ? (
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs leading-snug text-muted-foreground">
+            <Share className="h-3 w-3 shrink-0 text-primary" aria-hidden />
+            <span>Compartilhar</span>
+            <span aria-hidden>›</span>
+            <Plus className="h-3 w-3 shrink-0 text-primary" aria-hidden />
+            <span>Adicionar à Tela de Início</span>
+          </p>
+        ) : (
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">Abra o NavalhIA como um app.</p>
+        )}
       </div>
-
-      {ios ? (
-        <ol className="mt-3 space-y-2 text-sm text-foreground">
-          <li className="flex items-center gap-2">
-            <Share className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-            <span>1. Toque em Compartilhar</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Plus className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-            <span>2. Toque em Adicionar à Tela de Início</span>
-          </li>
-        </ol>
-      ) : showAndroid || force ? (
-        <Button type="button" className="mt-3 w-full" onClick={() => void install()} disabled={!deferred && variant !== "android"}>
-          Adicionar à tela de início
+      {!ios && (showAndroid || force) && (
+        <Button
+          type="button"
+          size="sm"
+          className="h-8 shrink-0 px-3"
+          onClick={() => void install()}
+          disabled={!deferred && variant !== "android"}
+          aria-label="Adicionar à tela de início"
+        >
+          Instalar
         </Button>
-      ) : null}
-
-      <button type="button" onClick={dismiss} className="mt-3 text-xs text-muted-foreground underline-offset-2 hover:underline">
-        Agora não
+      )}
+      <button
+        type="button"
+        aria-label="Agora não"
+        onClick={dismiss}
+        className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+      >
+        <X className="h-4 w-4" aria-hidden />
       </button>
     </div>
   );

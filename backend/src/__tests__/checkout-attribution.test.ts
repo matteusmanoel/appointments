@@ -240,3 +240,38 @@ describe("checkoutAttribution / marketingConsentMetadata", () => {
     });
   });
 });
+
+describe("checkout: campo `utm` como alias de `attribution`", () => {
+  beforeEach(() => {
+    created.length = 0;
+  });
+
+  it("com `utm` e marketing_consent: true, vai para o metadata nas duas rotas", async () => {
+    for (const path of ["/api/billing/checkout", "/api/billing/checkout_embedded"]) {
+      const r = await post(path, { ...body, utm: { utm_source: "meta", utm_campaign: "t3", fbclid: "fb.9", plan: "premium" }, marketing_consent: true });
+      expect(r.status).toBe(200);
+    }
+    expect(created).toHaveLength(2);
+    for (const c of created) {
+      const md = c.metadata as Record<string, string>;
+      expect(md.utm_source).toBe("meta");
+      expect(md.utm_campaign).toBe("t3");
+      expect(md.fbclid).toBe("fb.9");
+      expect(md.plan).toBe("pro");
+    }
+  });
+
+  it("com `utm` sem consentimento, nada de atribuição vai ao Stripe", async () => {
+    const r = await post("/api/billing/checkout", { ...body, utm: { utm_source: "meta" } });
+    expect(r.status).toBe(200);
+    expect((created[0].metadata as Record<string, string>).utm_source).toBeUndefined();
+  });
+
+  it("`attribution` tem precedência sobre `utm`; sem nenhum dos dois o checkout segue igual", async () => {
+    await post("/api/billing/checkout", { ...body, attribution: { utm_source: "a" }, utm: { utm_source: "b" }, marketing_consent: true });
+    expect((created[0].metadata as Record<string, string>).utm_source).toBe("a");
+    const r = await post("/api/billing/checkout", body);
+    expect(r.status).toBe(200);
+    expect(created[1].subscription_data).toBeUndefined();
+  });
+});

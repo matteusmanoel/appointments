@@ -125,6 +125,7 @@ import {
 } from "@/components/appointments/FiltersBar";
 import { DayTimeline, DayTimelineSkeleton } from "@/components/appointments/DayTimeline";
 import { formatTimelineDayLabel, WeekDayStrip } from "@/components/appointments/WeekDayStrip";
+import { formatBRL, formatPhone } from "@/lib/format";
 
 const TIME_SLOTS = [
   "08:00",
@@ -1968,7 +1969,7 @@ export default function Agendamentos() {
                                   : "Faltou"}
                         </span>
                         <span className="font-medium text-foreground">
-                          R$ {Number(apt.price).toFixed(2)}
+                          {formatBRL(apt.price)}
                         </span>
                       </div>
                     </div>
@@ -2424,15 +2425,13 @@ export default function Agendamentos() {
                               onValueChange={field.onChange}
                               options={clients.map((c) => ({
                                 value: c.id,
-                                label: `${c.name} – ${c.phone}`,
+                                label: `${c.name} – ${formatPhone(c.phone)}`,
                               }))}
                               placeholder="Selecione o cliente"
-                              createLabel="Criar novo cliente"
+                              createLabel="Novo cliente"
                               onSelectCreate={() => setCreateClientOpen(true)}
-                              emptyTitle="Nenhum cliente cadastrado"
-                              emptyDescription="Cadastre um cliente para agendar."
-                              emptyActionLabel="Cadastrar cliente"
-                              onEmptyAction={() => setCreateClientOpen(true)}
+                              emptyTitle="Nenhum cliente cadastrado ainda"
+                              emptyDescription="Cadastre agora e ele já fica selecionado."
                               triggerClassName="w-full"
                               autoFocus
                             />
@@ -2464,10 +2463,8 @@ export default function Agendamentos() {
                           placeholder="Selecione o barbeiro"
                           createLabel="Criar novo barbeiro"
                           onSelectCreate={() => setCreateBarberOpen(true)}
-                          emptyTitle="Nenhum barbeiro cadastrado"
-                          emptyDescription="Cadastre um barbeiro para agendar."
-                          emptyActionLabel="Cadastrar barbeiro"
-                          onEmptyAction={() => setCreateBarberOpen(true)}
+                          emptyTitle="Nenhum barbeiro cadastrado ainda"
+                          emptyDescription="Cadastre agora e ele já fica selecionado."
                           triggerClassName="w-full"
                         />
                       </FormControl>
@@ -2572,7 +2569,7 @@ export default function Agendamentos() {
                             options={services.map((s) => ({
                               value: s.id,
                               label: s.name,
-                              subtitle: `R$ ${Number(s.price).toFixed(2)} · ${s.duration_minutes} min`,
+                              subtitle: `${formatBRL(s.price)} · ${s.duration_minutes} min`,
                             }))}
                             placeholder="Selecione os serviços"
                             createLabel="Criar novo serviço"
@@ -3032,7 +3029,7 @@ export default function Agendamentos() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Status</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select value={field.value ?? ""} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue />
@@ -3203,7 +3200,7 @@ export default function Agendamentos() {
                     Categoria
                     <FieldInfo label="Sobre a categoria" text={SERVICE_CATEGORY_HELP} />
                   </FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select value={field.value ?? ""} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue />

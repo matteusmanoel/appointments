@@ -32,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
 import { ConfirmDialog } from "@/components/shared";
+import { formatBRL, formatPhone } from "@/lib/format";
 
 const STATUS_LABELS: Record<string, string> = {
   active: "Ativo",
@@ -92,6 +93,7 @@ function ChargesModal({ subscriptionId, open, onOpenChange }: ChargesModalProps)
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Histórico de cobranças</DialogTitle>
+          <DialogDescription className="sr-only">Cobranças geradas para esta assinatura.</DialogDescription>
         </DialogHeader>
         {isLoading ? (
           <div className="flex justify-center py-6">
@@ -104,7 +106,7 @@ function ChargesModal({ subscriptionId, open, onOpenChange }: ChargesModalProps)
             {charges.map((c: PlanCharge) => (
               <div key={c.id} className="flex items-center justify-between rounded-md border p-2.5 text-sm">
                 <div>
-                  <p className="font-medium">R$ {Number(c.amount).toFixed(2).replace(".", ",")}</p>
+                  <p className="font-medium">{formatBRL(c.amount)}</p>
                   <p className="text-xs text-muted-foreground">
                     Venc: {formatDate(c.due_date)}
                     {c.status === "paid" && c.paid_method ? ` · ${PAID_METHOD_LABELS[c.paid_method] ?? c.paid_method}` : ""}
@@ -230,7 +232,7 @@ export function SubscriptionTable({ subscriptions, isLoading }: SubscriptionTabl
                 <SelectContent>
                   {clientsList.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      {c.name} · {c.phone}
+                      {c.name} · {formatPhone(c.phone)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -245,7 +247,7 @@ export function SubscriptionTable({ subscriptions, isLoading }: SubscriptionTabl
                 <SelectContent>
                   {activePlans.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.name} — R$ {Number(p.price).toFixed(2)}
+                      {p.name} — {formatBRL(p.price)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -296,14 +298,14 @@ export function SubscriptionTable({ subscriptions, isLoading }: SubscriptionTabl
                 <TableCell>
                   <div>
                     <p className="font-medium text-sm">{sub.client_name}</p>
-                    <p className="text-xs text-muted-foreground">{sub.client_phone}</p>
+                    <p className="text-xs text-muted-foreground">{formatPhone(sub.client_phone)}</p>
                   </div>
                 </TableCell>
                 <TableCell>
                   <div>
                     <p className="text-sm">{sub.plan_name}</p>
                     <p className="text-xs text-muted-foreground">
-                      R$ {Number(sub.price).toFixed(2).replace(".", ",")}
+                      {formatBRL(sub.price)}
                     </p>
                   </div>
                 </TableCell>

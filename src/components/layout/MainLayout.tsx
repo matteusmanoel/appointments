@@ -1,9 +1,6 @@
 import { CSSProperties, ReactNode, useMemo, useState } from "react";
-import { Menu } from "lucide-react";
 import { Sidebar } from "./Sidebar";
-import { SidebarContent } from "./SidebarContent";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { MobileNavSheet } from "./MobileNavSheet";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { ChangePasswordModal } from "@/components/shared";
@@ -11,7 +8,6 @@ import { AiUsageAlertBadge } from "@/components/layout/AiUsageAlertBadge";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import { MobilePageTitleProvider } from "./mobile-page-title";
 import { MobileBottomNav } from "./MobileBottomNav";
-import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -43,32 +39,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       />
       {/* Header mobile: full width no topo; em md fica oculto (sidebar fixa no lugar) */}
       <header className="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center gap-4 border-b bg-background px-4 md:hidden">
-        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Abrir menu" className="min-h-[2.75rem] min-w-[2.75rem] touch-manipulation">
-              <Menu className="h-5 w-5" />
-            </Button>
-          </SheetTrigger>
-          {/* No mobile: drawer em tela cheia para não deixar "resto" de conteúdo; em md+ não usado (sidebar fixa) */}
-          {/* Arrastar para a esquerda fecha (gesto nativo, ver useSwipeToDismiss em SheetContent). */}
-          <SheetContent
-            side="left"
-            swipeToClose
-            className="w-full max-w-[100vw] p-0 pt-[env(safe-area-inset-top)] md:w-64 md:max-w-sm"
-            aria-describedby="sheet-menu-desc"
-          >
-            <SheetHeader className="sr-only">
-              <SheetTitle>Menu de navegação</SheetTitle>
-              <SheetDescription id="sheet-menu-desc">
-                Navegação principal da aplicação NavalhIA
-              </SheetDescription>
-            </SheetHeader>
-            <SidebarContent
-              onNavigate={() => setSheetOpen(false)}
-              className="h-full"
-            />
-          </SheetContent>
-        </Sheet>
+        <MobileNavSheet open={sheetOpen} onOpenChange={setSheetOpen} />
         <img src="/logo-v5.png" alt="NavalhIA" className="h-7 w-7 object-contain" />
         {mobileTitle ? (
           <span className="truncate font-display text-lg font-semibold text-foreground">{mobileTitle}</span>
@@ -84,7 +55,6 @@ export function MainLayout({ children }: MainLayoutProps) {
         )}
       >
         <div className="w-full p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:py-8 md:pr-8 md:pl-0 md:pb-8">
-          <InstallPrompt />
           {profile?.billing_alert && (
             <div
               role="alert"

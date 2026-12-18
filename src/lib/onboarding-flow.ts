@@ -6,6 +6,8 @@ import { toBrazilInternationalDigits } from "@/lib/input-masks";
 
 export const ONBOARDING_DONE_KEY_PREFIX = "navalhia_onboarding_done:";
 export const ONBOARDING_TRIGGER_KEY = "navalhia_show_onboarding";
+/** "Agora não"/"Conectar depois": o overlay não reabre sozinho (retomada pelo checklist do Dashboard). */
+export const ONBOARDING_DISMISSED_KEY_PREFIX = "navalhia_onboarding_dismissed:";
 
 export type OnboardingStepId = "whatsapp" | "barbers" | "services" | "hours" | "connect";
 
@@ -41,6 +43,28 @@ export function markOnboardingDone(barbershopId: string | undefined | null): voi
   }
 }
 
+export function isOnboardingDismissed(barbershopId: string | undefined | null): boolean {
+  if (!barbershopId) return false;
+  try {
+    return localStorage.getItem(ONBOARDING_DISMISSED_KEY_PREFIX + barbershopId) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Persiste o descarte do overlay automático. A retomada continua disponível pelo checklist
+ * do Dashboard (rota /app/onboarding-inicial, que não depende deste estado).
+ */
+export function dismissOnboarding(barbershopId: string | undefined | null): void {
+  if (!barbershopId) return;
+  try {
+    localStorage.setItem(ONBOARDING_DISMISSED_KEY_PREFIX + barbershopId, "1");
+  } catch {
+    /* storage indisponível */
+  }
+}
+
 /** Chamado após a primeira troca de senha. */
 export function markOnboardingTrigger(): void {
   try {
@@ -54,6 +78,7 @@ export function shouldShowOnboarding(barbershopId: string | undefined | null): b
   if (!barbershopId) return false;
   try {
     if (isOnboardingDone(barbershopId)) return false;
+    if (isOnboardingDismissed(barbershopId)) return false;
     return sessionStorage.getItem(ONBOARDING_TRIGGER_KEY) === "1";
   } catch {
     return false;

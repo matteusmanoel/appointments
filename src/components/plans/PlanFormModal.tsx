@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -138,6 +139,7 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEditing ? "Editar plano" : "Novo plano"}</DialogTitle>
+          <DialogDescription className="sr-only">Defina nome, preço e regras do plano de assinatura.</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -187,7 +189,7 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Ciclo</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value ?? ""}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />

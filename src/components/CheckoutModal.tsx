@@ -35,7 +35,8 @@ import {
   WHATSAPP_RISK_TERMS_URL,
 } from "@/lib/whatsapp-risk-notice";
 import { cn } from "@/lib/utils";
-import { getCheckoutTrackingFields, trackInitiateCheckout } from "@/lib/tracking";
+import { trackInitiateCheckout } from "@/lib/tracking";
+import { getUtmForCheckout } from "@/lib/utm";
 import { InfoHint } from "@/components/InfoHint";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -264,7 +265,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       plan,
       whatsapp_risk_accepted: true as const,
       whatsapp_risk_notice_version: WHATSAPP_RISK_NOTICE_VERSION,
-      ...getCheckoutTrackingFields(),
+      ...getUtmForCheckout(),
     };
     trackInitiateCheckout(plan);
     try {
@@ -310,7 +311,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         plan,
         whatsapp_risk_accepted: true,
         whatsapp_risk_notice_version: WHATSAPP_RISK_NOTICE_VERSION,
-        ...getCheckoutTrackingFields(),
+        ...getUtmForCheckout(),
       });
       window.location.href = url;
     } catch (err) {
@@ -450,7 +451,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
               className={cn(
                 "min-h-0 flex-1 overflow-x-hidden px-6",
                 step.id === "plan"
-                  ? "overflow-y-auto pb-2 pt-12 md:py-4"
+                  ? "overflow-y-auto pb-2 pt-4 md:py-4"
                   : "flex flex-col justify-center overflow-y-auto py-4",
               )}
             >
@@ -461,8 +462,16 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                   step.id === "plan" && "md:flex md:min-h-0 md:flex-1 md:flex-col",
                 )}
               >
-                <DialogHeader className={cn("mb-5 space-y-2 text-left", step.id === "plan" && "max-md:sr-only")}>
-                  <DialogTitle className="font-display text-2xl font-bold leading-tight text-white sm:text-3xl">
+                <DialogHeader
+                  data-testid="checkout-step-header"
+                  className={cn("mb-5 space-y-2 text-left", step.id === "plan" && "max-md:mb-3 max-md:space-y-1 max-md:pr-12")}
+                >
+                  <DialogTitle
+                    className={cn(
+                      "font-display font-bold leading-tight text-white sm:text-3xl",
+                      step.id === "plan" ? "text-xl md:text-2xl" : "text-2xl",
+                    )}
+                  >
                     {step.question}
                   </DialogTitle>
                   <div className="flex items-center gap-1.5">
@@ -585,7 +594,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                         >
                           {featured && (
                             <span className="absolute left-4 top-3 z-10 rounded-full bg-primary px-3 py-0.5 text-[10px] font-semibold text-white shadow-[0_0_16px_hsl(239_84%_62%/0.5)] md:-top-2.5">
-                              Mais escolhido
+                              Recomendado
                             </span>
                           )}
                           <span
@@ -646,7 +655,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
             </div>
 
             {step.id === "plan" ? (
-              <footer className="shrink-0 space-y-1.5 border-t border-white/10 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:space-y-3 md:px-6 md:py-3">
+              <footer className="shrink-0 space-y-1 border-t border-white/10 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:space-y-3 md:px-6 md:py-3">
                 <div
                   id="whatsapp_risk_row"
                   data-testid="whatsapp-risk-notice"
@@ -662,7 +671,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     aria-describedby="whatsapp_risk_text"
                     className="mt-0.5 h-5 w-5 shrink-0 border-white/30 data-[state=checked]:bg-primary data-[state=checked]:text-white"
                   />
-                  <p id="whatsapp_risk_text" className="text-xs font-normal leading-relaxed text-white/70">
+                  <p id="whatsapp_risk_text" className="text-[11px] font-normal leading-snug text-white/70 md:text-xs md:leading-relaxed">
                     <button
                       type="button"
                       className="text-left"
@@ -724,7 +733,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                   <button
                     type="submit"
                     disabled={loading || !!account?.loading || onCurrentPlan}
-                    className="lp-shimmer relative min-h-12 flex-1 overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_28px_hsl(239_84%_62%/0.55),0_0_0_1px_hsl(270_80%_72%/0.95)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="lp-shimmer relative min-h-11 flex-1 overflow-hidden rounded-xl bg-primary py-2.5 text-sm font-semibold text-white md:min-h-12 md:py-3 shadow-[0_0_28px_hsl(239_84%_62%/0.55),0_0_0_1px_hsl(270_80%_72%/0.95)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
                     <span className="relative z-10">
@@ -801,9 +810,6 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                   stripe={stripePromise}
                   options={{
                     clientSecret,
-                    onComplete: () => {
-                      // Stripe redirects to return_url
-                    },
                   }}
                 >
                   <EmbeddedCheckout />

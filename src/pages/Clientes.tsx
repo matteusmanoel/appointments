@@ -68,6 +68,7 @@ import {
 } from "@/components/ui/sheet";
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
 import { MobileCreateButton } from "@/components/layout/MobileCreateButton";
+import { formatPhone } from "@/lib/format";
 
 const clientSchema = z.object({
   name: z.string().min(1, "Nome é obrigatório"),
@@ -279,15 +280,15 @@ export default function Clientes() {
         {/* Search + View Toggle */}
         <div className="stat-card mb-4">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
               <input
-                type="text"
-                placeholder="Buscar por nome ou telefone..."
-                className="input-field pl-12"
+                type="search"
+                placeholder="Nome ou telefone"
+                className="input-field w-full min-w-0 pl-10 text-ellipsis"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                aria-label="Buscar por nome ou telefone"
+                aria-label="Buscar cliente por nome ou telefone"
               />
             </div>
             <button
@@ -388,7 +389,7 @@ export default function Clientes() {
                       </div>
                       <p className="text-sm text-muted-foreground flex items-center gap-1">
                         <Phone className="w-3 h-3 shrink-0" />
-                        {client.phone}
+                        {formatPhone(client.phone)}
                       </p>
                     </div>
                   </div>
@@ -475,7 +476,7 @@ export default function Clientes() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{client.phone}</TableCell>
+                    <TableCell className="text-muted-foreground">{formatPhone(client.phone)}</TableCell>
                     <TableCell className="text-right">{client.total_visits}</TableCell>
                     <TableCell className="text-right">
                       R$ {Number(client.total_spent).toLocaleString("pt-BR")}
