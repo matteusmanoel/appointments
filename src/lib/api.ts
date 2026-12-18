@@ -272,6 +272,32 @@ export type BarbershopClosure = {
   updated_at: string;
 };
 
+export type OnboardingWeekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+export type OnboardingStage = "whatsapp" | "barbers" | "services" | "hours" | "review" | "done";
+export type OnboardingDraft = {
+  whatsapp?: string;
+  barbers: string[];
+  services: { name: string; price: number; duration_minutes: number }[];
+  hours?: { days: OnboardingWeekday[]; start: string; end: string };
+};
+export type OnboardingChatResponse = {
+  reply: string;
+  draft: OnboardingDraft;
+  stage: OnboardingStage;
+  quickReplies?: string[];
+  mode: "llm" | "guided";
+};
+
+export const onboardingApi = {
+  aiChat: (body: { message: string; draft?: OnboardingDraft; stage?: OnboardingStage }) =>
+    api<OnboardingChatResponse>("/api/onboarding/ai-chat", { method: "POST", body: JSON.stringify(body) }),
+  applyAiDraft: (draft: OnboardingDraft) =>
+    api<{ ok: true; created: { barbers: number; services: number }; next: "connect_whatsapp" }>(
+      "/api/onboarding/ai-chat/apply",
+      { method: "POST", body: JSON.stringify({ draft }) },
+    ),
+};
+
 export const barbershopsApi = {
   get: () =>
     api<{

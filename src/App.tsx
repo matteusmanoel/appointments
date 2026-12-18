@@ -38,6 +38,7 @@ const Relatorios = lazy(() => import("./pages/Relatorios"));
 const Docs = lazy(() => import("./pages/Docs"));
 const AjudaWhatsApp = lazy(() => import("./pages/AjudaWhatsApp"));
 const WhatsAppInterno = lazy(() => import("./pages/WhatsAppInterno"));
+const OnboardingInicial = lazy(() => import("./pages/OnboardingInicial"));
 const Planos = lazy(() => import("./pages/Planos"));
 const Inteligencia = lazy(() => import("./pages/Inteligencia"));
 
@@ -98,6 +99,7 @@ const appChildren = [
       ]),
   { path: "configuracoes", element: <Suspense fallback={<LoadingState fullPage />}><Configuracoes /></Suspense> },
   { path: "relatorios", element: <Suspense fallback={<LoadingState fullPage />}><Relatorios /></Suspense> },
+  { path: "onboarding-inicial", element: <Suspense fallback={<LoadingState fullPage />}><OnboardingInicial /></Suspense> },
   { path: "planos", element: <Suspense fallback={<LoadingState fullPage />}><Planos /></Suspense> },
   { path: "ajuda/whatsapp", element: <Suspense fallback={<LoadingState fullPage />}><AjudaWhatsApp /></Suspense> },
 ] as const;

@@ -1,4 +1,4 @@
-import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, ReactNode, useMemo, useState } from "react";
 import { Menu } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { SidebarContent } from "./SidebarContent";
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { ChangePasswordModal } from "@/components/shared";
 import { AiUsageAlertBadge } from "@/components/layout/AiUsageAlertBadge";
-import { shouldRunSetupTour, runSetupTour } from "@/lib/setup-tour";
+import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import { MobilePageTitleProvider } from "./mobile-page-title";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
@@ -23,21 +23,6 @@ export function MainLayout({ children }: MainLayoutProps) {
   const [mobileTitle, setMobileTitle] = useState<string | null>(null);
   const mobileTitleValue = useMemo(() => ({ title: mobileTitle, setTitle: setMobileTitle }), [mobileTitle]);
   const { profile } = useAuth();
-  const tourRunRef = useRef(false);
-
-  useEffect(() => {
-    if (tourRunRef.current || !profile) return;
-    if (profile.must_change_password) return;
-    if (!shouldRunSetupTour()) return;
-    // Não marca como rodado antes do timeout: um refetch do perfil (ex.: depois da senha)
-    // desmonta o efeito e cancelaria o tour para sempre.
-    const t = setTimeout(() => {
-      if (tourRunRef.current || !shouldRunSetupTour()) return;
-      tourRunRef.current = true;
-      runSetupTour();
-    }, 400);
-    return () => clearTimeout(t);
-  }, [profile]);
 
   const layoutStyle = useMemo(
     () =>
@@ -51,6 +36,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <div className="flex min-h-screen w-full flex-col bg-background md:flex-row" style={layoutStyle}>
       <ChangePasswordModal open={!!profile?.must_change_password} />
+      <OnboardingGate />
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((s) => !s)}
