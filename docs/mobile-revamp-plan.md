@@ -89,6 +89,16 @@ a nova migration SQL e as configurações recomendadas de Branding no Stripe.
   alternativa selecionável (ou quando o WhatsApp falhar). Passo de código (6 dígitos, `input-otp`) + nova senha.
 - `authApi.requestOtp` / `authApi.verifyOtp` em `src/lib/api.ts`.
 
+**Decisões de segurança (revisão automática)**
+- *Canal WhatsApp = número operacional da conta:* o OTP é sempre entregue ao WhatsApp **cadastrado**
+  da barbearia (nunca ao solicitante). Mesmo que outro papel peça a recuperação, o código chega ao
+  dono. A edição do telefone da barbearia é restrita a admin. Modelo de operador solo → aceito por
+  design; o e-mail segue como fallback.
+- *Anti-enumeração:* `/otp/request` responde sempre 200 com o mesmo shape; para e-mails desconhecidos
+  devolvemos uma máscara plausível no mesmo formato (indistinguível do caso real).
+- *Força bruta:* 5 tentativas por código + rate limit (6/min por IP, 4/15min por conta) + TTL de 10 min
+  limitam as tentativas a ~5 por código num espaço de 1e6 — risco desprezível sem lockout adicional.
+
 **Variáveis de ambiente (documentadas em `.env.example`)**
 - `UAZAPI_OTP_INSTANCE_TOKEN` — token da instância Uazapi usada para enviar OTP (nunca commitado).
 - `UAZAPI_OTP_INSTANCE_NAME` — nome da instância (ex.: `KSsgcX`), para diagnóstico/log.
