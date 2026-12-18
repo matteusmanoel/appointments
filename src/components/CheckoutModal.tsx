@@ -6,9 +6,10 @@ import {
   EmbeddedCheckoutProvider,
   EmbeddedCheckout,
 } from "@stripe/react-stripe-js";
-import { ArrowLeft, CheckCircle2, SendHorizontal } from "lucide-react";
+import { ArrowLeft, CheckCircle2, SendHorizontal, X } from "lucide-react";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -399,17 +400,24 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
     >
       <DialogContent
         data-checkout-shell
+        keyboardMode="fill"
         className={
           view === "embedded"
-            ? "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white sm:max-w-none sm:p-0 sm:rounded-none md:left-1/2 md:top-1/2 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button]:top-3 [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100"
+            ? "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white sm:max-w-none sm:p-0 sm:rounded-none md:left-1/2 md:top-1/2 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button:not([data-checkout-close])]:hidden"
             : cn(
-                "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] md:left-1/2 md:top-1/2 md:h-[min(900px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-5xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button]:top-6 [&>button]:flex [&>button]:h-8 [&>button]:w-8 [&>button]:items-center [&>button]:justify-center [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100",
-                step.id === "plan" && "max-md:[&>button]:hidden",
+                "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] md:left-1/2 md:top-1/2 md:h-[min(900px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-5xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button:not([data-checkout-close])]:hidden",
               )
         }
         onPointerDownOutside={(e) => loading && e.preventDefault()}
         onEscapeKeyDown={() => !loading && onOpenChange(false)}
       >
+        <DialogClose
+          data-checkout-close
+          aria-label="Fechar"
+          className="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-50 md:right-3 md:top-3"
+        >
+          <X className="h-5 w-5" aria-hidden />
+        </DialogClose>
         {view === "form" ? (
           <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-1 flex-col">
             <div
@@ -442,7 +450,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
               className={cn(
                 "min-h-0 flex-1 overflow-x-hidden px-6",
                 step.id === "plan"
-                  ? "overflow-y-auto pb-2 pt-3 md:py-4"
+                  ? "overflow-y-auto pb-2 pt-12 md:py-4"
                   : "flex flex-col justify-center overflow-y-auto py-4",
               )}
             >
@@ -638,7 +646,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
             </div>
 
             {step.id === "plan" ? (
-              <footer className="shrink-0 space-y-3 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6">
+              <footer className="shrink-0 space-y-1.5 border-t border-white/10 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:space-y-3 md:px-6 md:py-3">
                 <div
                   id="whatsapp_risk_row"
                   data-testid="whatsapp-risk-notice"
@@ -692,7 +700,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     {WHATSAPP_RISK_REQUIRED_MESSAGE}
                   </p>
                 )}
-                <p className="text-xs text-white/50">
+                <p className="text-[10px] leading-tight text-white/40 md:text-xs md:text-white/50">
                   <a href={TERMS_PATH} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-white">
                     Termos de Uso
                   </a>
@@ -732,7 +740,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 </div>
               </footer>
             ) : (
-              <footer className="shrink-0 border-t border-white/10 px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <footer className="shrink-0 border-t border-white/10 px-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 <div className="flex items-center gap-3">
                   {safeIndex > 0 && <BackButton onClick={goBack} disabled={loading} />}
                   <button

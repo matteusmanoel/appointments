@@ -118,6 +118,7 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
 import { MobileCreateButton } from "@/components/layout/MobileCreateButton";
+import { resolveInitialAgendaView } from "@/lib/agenda-view";
 import {
   FiltersBar,
   FiltersBarField,
@@ -365,15 +366,8 @@ export default function Agendamentos() {
   const [priceManuallyEdited, setPriceManuallyEdited] = useState(false);
   const isMobile = useIsMobile();
   const viewParam = searchParams.get("view");
-  const initialView = (
-    viewParam === "lista"
-      ? "lista"
-      : viewParam === "grade"
-        ? "grade"
-        : isMobile
-          ? "lista"
-          : "grade"
-  ) as "grade" | "lista";
+  // Padrão: cronograma (grade por profissional) em mobile e desktop. Lista só via ?view=lista.
+  const initialView = resolveInitialAgendaView(viewParam);
   const fromParam = searchParams.get("from");
   const toParam = searchParams.get("to");
   const searchParam = searchParams.get("search") ?? "";

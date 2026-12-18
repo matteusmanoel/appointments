@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeft, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { handleFocusScroll, useVisualViewport } from "@/hooks/use-visual-viewport";
 
 type TypeformShellProps = {
   /** 0..1 */
@@ -36,10 +38,20 @@ export function TypeformShell({
   hideFooter,
 }: TypeformShellProps) {
   const pct = Math.max(0, Math.min(1, progress)) * 100;
+  const vv = useVisualViewport();
+  // Ocupa exatamente a área visível (acima do teclado). Sem visualViewport: 100dvh.
+  const rootStyle: CSSProperties | undefined =
+    vv.height != null
+      ? { height: `${vv.height}px`, transform: vv.offsetTop ? `translateY(${vv.offsetTop}px)` : undefined }
+      : undefined;
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
+    <div
+      className="flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden overscroll-none bg-background text-foreground"
+      style={rootStyle}
+      data-keyboard-open={vv.keyboardOpen ? "true" : undefined}
+    >
       <div
-        className="h-1 w-full bg-muted"
+        className="h-1 w-full shrink-0 bg-muted"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -51,7 +63,7 @@ export function TypeformShell({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <header className="flex items-center justify-between px-4 py-3">
+      <header className="flex shrink-0 items-center justify-between px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <img src="/logo-v5.png" alt="NavalhIA" className="h-7 w-7 object-contain" />
         {onAi && (
           <Button type="button" variant="ghost" size="sm" onClick={onAi} className="min-h-10 gap-1.5 text-muted-foreground">
@@ -60,7 +72,10 @@ export function TypeformShell({
           </Button>
         )}
       </header>
-      <main className="flex-1 overflow-y-auto px-5 pb-6">
+      <main
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 [-webkit-overflow-scrolling:touch]"
+        onFocusCapture={handleFocusScroll}
+      >
         <div
           key={stepKey}
           className="mx-auto flex w-full max-w-lg flex-col gap-5 pt-4 animate-in fade-in slide-in-from-right-4 duration-300 motion-reduce:animate-none"
@@ -73,7 +88,13 @@ export function TypeformShell({
         </div>
       </main>
       {!hideFooter && (
-        <footer className="border-t border-border bg-background px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <footer
+          className={cn(
+            "shrink-0 border-t border-border bg-background px-5 pt-3",
+            // Com teclado aberto a safe-area inferior fica atrás do teclado: não soma.
+            vv.keyboardOpen ? "pb-3" : "pb-[calc(0.75rem+env(safe-area-inset-bottom))]",
+          )}
+        >
           <div className="mx-auto flex w-full max-w-lg flex-col gap-2">
             <div className="flex items-center gap-2">
               {onBack && (
@@ -90,6 +111,8 @@ export function TypeformShell({
               )}
               <Button
                 type="button"
+                // Mantém o foco no input: o teclado não fecha/pula ao tocar em Continuar.
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={onPrimary}
                 disabled={primaryDisabled || primaryLoading}
                 className="min-h-12 flex-1 text-base"

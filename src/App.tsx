@@ -139,7 +139,7 @@ const router = createBrowserRouter(
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <ThemeProvider attribute="class" defaultTheme="dark" storageKey="navalhia-theme" enableSystem>
+    <ThemeProvider attribute="class" defaultTheme="system" storageKey="navalhia-theme" enableSystem disableTransitionOnChange>
       <TooltipProvider delayDuration={0}>
         <Toaster />
         <Sonner />
