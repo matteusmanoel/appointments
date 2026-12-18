@@ -10,6 +10,7 @@ import type OpenAI from "openai";
 import {
   resolveBarberFromText,
   resolveServiceFromText,
+  servicePatchFromResolution,
   type BookingDraft,
   type CatalogBarber,
   type CatalogService,
@@ -168,13 +169,9 @@ export function draftPatchFromInterpretedSlots(
 ): Partial<BookingDraft> {
   const patch: Partial<BookingDraft> = {};
   if (slots.service) {
-    const resolved = resolveServiceFromText(slots.service, catalog.services);
-    if (resolved.match) {
-      patch.service_ids = [resolved.match.id];
-      patch.service_name = resolved.match.name;
-      if (typeof resolved.match.price === "number" && Number.isFinite(resolved.match.price)) {
-        patch.total_price = resolved.match.price;
-      }
+    const resolvedPatch = servicePatchFromResolution(resolveServiceFromText(slots.service, catalog.services));
+    if (resolvedPatch) {
+      Object.assign(patch, resolvedPatch);
     } else {
       const named = catalog.services.find((s) => fold(s.name) === fold(slots.service!));
       if (named) {
