@@ -1,4 +1,4 @@
-const CACHE_NAME = "navalhia-v3";
+const CACHE_NAME = "navalhia-v4";
 const CORE_ASSETS = [
   "/",
   "/index.html",
@@ -15,17 +15,77 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  // Apaga caches de versões anteriores, inclusive HTML antigo e
+  // respostas HTML gravadas por engano no lugar de JS/CSS.
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
+
+function isHtml(response) {
+  const type = (response && response.headers.get("content-type")) || "";
+  return type.toLowerCase().includes("text/html");
+}
+
+function isNavigationRequest(request, url) {
+  return (
+    request.mode === "navigate" ||
+    url.pathname === "/" ||
+    url.pathname === "/index.html"
+  );
+}
+
+// HTML sempre vem da rede primeiro, para um deploy novo nunca ficar preso a um
+// index.html antigo que aponta para bundles que já não existem.
+async function networkFirstHtml(request) {
+  try {
+    const networkResponse = await fetch(request);
+    if (networkResponse && networkResponse.status === 200 && isHtml(networkResponse)) {
+      const copy = networkResponse.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, copy).catch(() => {}));
+    }
+    return networkResponse;
+  } catch (error) {
+    const cached =
+      (await caches.match(request)) ||
+      (await caches.match("/index.html")) ||
+      (await caches.match("/"));
+    return cached || Response.error();
+  }
+}
+
+// Arquivos estáticos: cache primeiro, mas nunca aceitar HTML no lugar de JS/CSS
+// (o rewrite da SPA devolvia index.html com 200 para assets antigos).
+async function cacheFirstAsset(request, url) {
+  const isAsset = url.pathname.startsWith("/assets/");
+  const cached = await caches.match(request);
+  if (cached && !(isAsset && isHtml(cached))) return cached;
+
+  try {
+    const networkResponse = await fetch(request);
+    if (!networkResponse || networkResponse.status !== 200) return networkResponse;
+    // Nunca gravar HTML no lugar de /assets/*, /sw.js ou /manifest.json.
+    const neverCacheHtml =
+      isAsset || url.pathname === "/sw.js" || url.pathname === "/manifest.json";
+    if (!(neverCacheHtml && isHtml(networkResponse))) {
+      const copy = networkResponse.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, copy).catch(() => {}));
+    }
+    return networkResponse;
+  } catch (error) {
+    // Falha de rede em JS/CSS/asset: erro de rede, nunca o HTML da página.
+    return Response.error();
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -51,19 +111,13 @@ self.addEventListener("fetch", (event) => {
   // mesmo com must_change_password=false no banco. fetch cache: no-store não fura o SW.
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((networkResponse) => {
-          if (!networkResponse || networkResponse.status !== 200) return networkResponse;
-          const responseClone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseClone).catch(() => {});
-          });
-          return networkResponse;
-        })
-        .catch(() => caches.match("/") || Response.error());
-    })
-  );
+  // O próprio service worker nunca é servido pelo cache.
+  if (url.pathname === "/sw.js") return;
+
+  if (isNavigationRequest(request, url)) {
+    event.respondWith(networkFirstHtml(request));
+    return;
+  }
+
+  event.respondWith(cacheFirstAsset(request, url));
 });
