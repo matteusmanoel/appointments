@@ -141,7 +141,57 @@ export function normalizeFromPhone(fromRaw: string): string {
   return fromRaw.replace(/@.*$/, "").replace(/\D/g, "") || fromRaw;
 }
 
-/** Parse Uazapi webhook body for inbound text message. Exported for tests. */
+const SECRET_PAYLOAD_KEY_RE = /^(token|apikey|api_key|instancetoken|instance_token|admintoken|admin_token|secret|password|authorization)$/i;
+
+/**
+ * Copy of a webhook body without credentials. Uazapi v2 sends the instance `token` in every event;
+ * it must never reach `whatsapp_inbound_events.payload` nor logs. Exported for tests.
+ */
+export function redactWebhookSecrets<T>(value: T, depth = 0): T {
+  if (depth > 8 || value == null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((v) => redactWebhookSecrets(v, depth + 1)) as unknown as T;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (SECRET_PAYLOAD_KEY_RE.test(k)) continue;
+    out[k] = redactWebhookSecrets(v, depth + 1);
+  }
+  return out as T;
+}
+
+const lower = (v: unknown): string => (typeof v === "string" ? v.trim().toLowerCase() : "");
+
+/**
+ * Uazapi v2 voice note / audio: `messageType: "AudioMessage"`, `type: "media"|"audio"|"ptt"`,
+ * `mediaType: "ptt"|"audio"`, or `content.audioMessage` / `content.pttMessage`. Exported for tests.
+ */
+export function isUazapiAudioMessage(msg: Record<string, unknown> | undefined): boolean {
+  if (!msg) return false;
+  const messageType = lower(msg.messageType ?? msg.MessageType);
+  const type = lower(msg.type ?? msg.Type);
+  const mediaType = lower(msg.mediaType ?? msg.MediaType);
+  if (["audiomessage", "pttmessage", "audio", "ptt"].includes(messageType)) return true;
+  if (type === "audio" || type === "ptt") return true;
+  if (["audio", "ptt", "myaudio"].includes(mediaType)) return true;
+  const content = msg.content;
+  if (content && typeof content === "object") {
+    const c = content as Record<string, unknown>;
+    if (c.audioMessage || c.pttMessage || c.AudioMessage || c.PttMessage) return true;
+    if (type === "media" && lower(c.mimetype ?? c.mimeType).startsWith("audio/")) return true;
+  }
+  return false;
+}
+
+/** Ids to try on POST /message/download: `messageid` (pure WA id) first, then `id` ("owner:WAID") and its tail. */
+function uazapiMediaMessageIds(msg: Record<string, unknown> | undefined): string[] {
+  if (!msg) return [];
+  const raw = [msg.messageid, msg.messageId, msg.MessageID, msg.id, msg.ID]
+    .filter((v): v is string | number => (typeof v === "string" && v.trim().length > 0) || typeof v === "number")
+    .map((v) => String(v).trim());
+  const withTails = raw.flatMap((id) => (id.includes(":") ? [id, id.slice(id.lastIndexOf(":") + 1)] : [id]));
+  return [...new Set(withTails.filter(Boolean))];
+}
+
+/** Parse Uazapi webhook body for an inbound text or audio message. Exported for tests. */
 export function parseUazapiInbound(body: UazapiWebhookBody): {
   skip: boolean;
   fromMe: boolean;
@@ -150,6 +200,10 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
   fromPhone: string | null;
   text: string | null;
   providerEventId: string | undefined;
+  /** Set for voice notes / audio: the route downloads + transcribes instead of reading `text`. */
+  mediaKind?: "audio";
+  /** Uazapi ids for /message/download (`messageid ?? id`, plus variants). */
+  mediaMessageIds?: string[];
 } {
   const anyBody = body as unknown as Record<string, unknown>;
 
@@ -230,12 +284,15 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
     };
   }
 
-  // If provider supplies a type and it's clearly not a text/chat message, skip.
-  if (messageType && messageType !== "chat" && messageType !== "text" && messageType !== "conversation") {
-    return { skip: true, fromMe: false, handoffCandidate: false, instanceKey, fromPhone: null, text: null, providerEventId: undefined };
-  }
-  if (!text) {
-    return { skip: true, fromMe: false, handoffCandidate: false, instanceKey, fromPhone: null, text: null, providerEventId: undefined };
+  const isAudio = isUazapiAudioMessage(msg);
+  if (!isAudio) {
+    // If provider supplies a type and it's clearly not a text/chat message, skip.
+    if (messageType && messageType !== "chat" && messageType !== "text" && messageType !== "conversation") {
+      return { skip: true, fromMe: false, handoffCandidate: false, instanceKey, fromPhone: null, text: null, providerEventId: undefined };
+    }
+    if (!text) {
+      return { skip: true, fromMe: false, handoffCandidate: false, instanceKey, fromPhone: null, text: null, providerEventId: undefined };
+    }
   }
 
   const chatObjForCandidates = chatObj;
@@ -277,7 +334,12 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
     candidates[0];
 
   // Skip group messages — WhatsApp group JIDs end with @g.us
-  if (fromRaw?.includes("@g.us") || candidates.some((v) => v.includes("@g.us"))) {
+  if (
+    msg?.isGroup === true ||
+    (chatObjForCandidates?.wa_isGroup as unknown) === true ||
+    fromRaw?.includes("@g.us") ||
+    candidates.some((v) => v.includes("@g.us"))
+  ) {
     return { skip: true, fromMe: false, handoffCandidate: false, instanceKey, fromPhone: null, text: null, providerEventId: undefined };
   }
 
@@ -297,6 +359,20 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
   // If we only got a LID (no phone), don't enqueue: we can't reply.
   if (!fromPhone || (fromRaw?.includes("@lid") ?? false)) {
     return { skip: true, fromMe: false, handoffCandidate: false, instanceKey, fromPhone: null, text: null, providerEventId: providerEventIdStr };
+  }
+  if (isAudio) {
+    const mediaMessageIds = uazapiMediaMessageIds(msg);
+    return {
+      skip: !fromRaw || !instanceKey || !providerEventIdStr || !mediaMessageIds.length,
+      fromMe: false,
+      handoffCandidate: false,
+      instanceKey,
+      fromPhone,
+      text: null,
+      providerEventId: providerEventIdStr,
+      mediaKind: "audio",
+      mediaMessageIds,
+    };
   }
   return {
     skip: !fromRaw || !instanceKey || !providerEventIdStr,
@@ -326,7 +402,8 @@ webhooksRouter.post("/uazapi", async (req: Request, res: Response): Promise<void
     return;
   }
 
-  if (parsed.skip || !parsed.fromPhone || !parsed.text || !parsed.providerEventId) {
+  const isAudio = parsed.mediaKind === "audio";
+  if (parsed.skip || !parsed.fromPhone || (!parsed.text && !isAudio) || !parsed.providerEventId) {
     const contentType = String(req.headers["content-type"] ?? "(none)");
     const rawBodyLen = typeof (req as unknown as { rawBody?: unknown }).rawBody === "string" ? ((req as unknown as { rawBody?: string }).rawBody?.length ?? 0) : 0;
     const keys =
@@ -334,7 +411,7 @@ webhooksRouter.post("/uazapi", async (req: Request, res: Response): Promise<void
         ? Object.keys(body as Record<string, unknown>).slice(0, 20).join(",")
         : typeof body;
     console.info(
-      "[uazapi webhook] skip ct=%s rawLen=%s keys=%s event=%s instanceKey=%s fromPhone=%s hasText=%s providerEventId=%s",
+      "[uazapi webhook] skip ct=%s rawLen=%s keys=%s event=%s instanceKey=%s fromPhone=%s hasText=%s media=%s providerEventId=%s",
       contentType,
       rawBodyLen,
       keys || "(none)",
@@ -342,17 +419,44 @@ webhooksRouter.post("/uazapi", async (req: Request, res: Response): Promise<void
       parsed.instanceKey,
       parsed.fromPhone ?? "(null)",
       !!parsed.text,
+      parsed.mediaKind ?? "—",
       parsed.providerEventId ?? "(null)"
     );
     res.status(200).send();
     return;
   }
-  console.info("[uazapi webhook] inbound event=%s instanceKey=%s fromPhone=%s providerEventId=%s", event, parsed.instanceKey, parsed.fromPhone, parsed.providerEventId);
+  console.info(
+    "[uazapi webhook] inbound event=%s instanceKey=%s fromPhone=%s providerEventId=%s media=%s",
+    event,
+    parsed.instanceKey,
+    parsed.fromPhone,
+    parsed.providerEventId,
+    parsed.mediaKind ?? "—",
+  );
+  const safePayload = redactWebhookSecrets(body);
 
   try {
     const barbershopId = await resolveBarbershopByInstance("uazapi", parsed.instanceKey);
     if (!barbershopId) {
       console.warn("uazapi webhook: no barbershop found for instanceKey=", parsed.instanceKey);
+      res.status(200).send();
+      return;
+    }
+    if (isAudio) {
+      await handleInboundAudio({
+        provider: "uazapi",
+        barbershopId,
+        instanceKey: parsed.instanceKey,
+        fromPhone: parsed.fromPhone,
+        providerEventId: parsed.providerEventId,
+        mediaMessageIds: parsed.mediaMessageIds,
+        payload: safePayload,
+        logPrefix: "uazapi webhook",
+      });
+      res.status(200).send();
+      return;
+    }
+    if (!parsed.text) {
       res.status(200).send();
       return;
     }
@@ -362,7 +466,7 @@ webhooksRouter.post("/uazapi", async (req: Request, res: Response): Promise<void
       fromPhone: parsed.fromPhone,
       text: parsed.text,
       providerEventId: parsed.providerEventId,
-      payload: body,
+      payload: safePayload,
       eventLabel: typeof event === "string" ? event : undefined,
       logPrefix: "uazapi webhook",
     });
@@ -448,6 +552,7 @@ webhooksRouter.post("/evolution", async (req: Request, res: Response): Promise<v
         providerEventId: parsed.providerEventId,
         payload: req.body,
         logPrefix: "evolution webhook",
+        provider: "evolution",
       });
       res.status(200).send();
       return;

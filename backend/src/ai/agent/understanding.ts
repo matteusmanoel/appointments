@@ -31,6 +31,7 @@ import {
   looksLikePixIntent,
   looksLikePlanIntent,
   looksLikeRescheduleIntent,
+  looksLikeServiceCorrection,
   looksLikeSocialGreeting,
   looksLikeWaitlistIntent,
 } from "../conversation-intents.js";
@@ -108,6 +109,14 @@ export function understandTurn(params: UnderstandTurnParams): IntentSet {
     if (resolved.ambiguous) {
       service = "ambiguous";
       rawSignals.push("service:ambiguous");
+    } else if (resolved.matches?.length) {
+      // Several services in one turn ("corte e sobrancelha"): keep every id, never just the first/longest.
+      service = {
+        name: resolved.matches.map((s) => s.name).join(" + "),
+        ids: resolved.matches.map((s) => s.id),
+        confidence: 0.85,
+      };
+      rawSignals.push(`service:${service.name}`);
     } else if (resolved.match) {
       service = {
         name: resolved.match.name,
@@ -117,6 +126,11 @@ export function understandTurn(params: UnderstandTurnParams): IntentSet {
       rawSignals.push(`service:${resolved.match.name}`);
     }
   }
+
+  // "Mas eu pedi corte e barba": a correction of the requested service, not an unknown turn.
+  const serviceCorrection =
+    service != null && service !== "ambiguous" && looksLikeServiceCorrection(text);
+  if (serviceCorrection) rawSignals.push("service:correction");
 
   // ── 4. Barber extraction ──────────────────────────────────────────────────
   const unknownBarber = unknownNamedBarberFromText(text, barbers);
@@ -200,6 +214,7 @@ export function understandTurn(params: UnderstandTurnParams): IntentSet {
     barber,
     dateTime,
     wantsNextSlot,
+    ...(serviceCorrection ? { serviceCorrection: true } : {}),
     rawSignals,
     confidence,
   };

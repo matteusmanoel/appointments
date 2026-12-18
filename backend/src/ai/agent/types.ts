@@ -57,6 +57,11 @@ export type IntentSet = {
   dateTime: DateTimeSignal;
   /** Client asked for the next free slot without naming a clock ("o próximo", "o mais cedo"). */
   wantsNextSlot?: boolean;
+  /**
+   * Client is correcting / changing the service of the current request ("Mas eu pedi corte e barba").
+   * Only set when this turn also names a catalog service.
+   */
+  serviceCorrection?: boolean;
   /** Raw signals collected during extraction — used for debug/trace. */
   rawSignals: string[];
   /**

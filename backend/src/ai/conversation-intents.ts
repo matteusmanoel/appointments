@@ -10,6 +10,7 @@ import {
   inferServiceKeyword,
   resolveBarberFromText,
   resolveServiceFromText,
+  servicePatchFromResolution,
   type BookingDraft,
   type CatalogBarber,
   type CatalogService,
@@ -145,6 +146,23 @@ export function looksLikeRescheduleIntent(text: string): boolean {
     /\bmudar\b.{0,24}\bhorario\b/.test(t) ||
     /\btrocar\b.{0,24}\bhorario\b/.test(t) ||
     /\boutro (dia|horario)\b/.test(t)
+  );
+}
+
+/**
+ * Cliente corrige ou troca o serviço do pedido ("Mas eu pedi corte e barba", "na verdade era o combo",
+ * "inclui a sobrancelha", "troca pra barba"). Só sinaliza a correção; o serviço vem do catálogo.
+ */
+export function looksLikeServiceCorrection(text: string): boolean {
+  const t = fold(text);
+  if (!t) return false;
+  return (
+    /\b(eu\s+)?(pedi|tinha pedido|queria|quis|falei|disse)\b/.test(t) ||
+    /\bna verdade\b/.test(t) ||
+    /\b(nao\s+)?era\s+(pra|para|o|a|so)\b/.test(t) ||
+    /\b(troca|trocar|muda|mudar|altera|alterar)\b.{0,16}\b(servico|pra|para)\b/.test(t) ||
+    /\b(inclui|incluir|acrescenta|acrescentar|adiciona|adicionar|coloca|colocar)\b/.test(t) ||
+    /\btambem\b/.test(t)
   );
 }
 
@@ -498,14 +516,8 @@ export function draftPatchFromTurn(params: {
     patch.barber_id = barber.id;
     patch.barber_name = barber.name;
   }
-  const service = resolveServiceFromText(text, params.services);
-  if (service.match) {
-    patch.service_ids = [service.match.id];
-    patch.service_name = service.match.name;
-    if (typeof service.match.price === "number" && Number.isFinite(service.match.price)) {
-      patch.total_price = service.match.price;
-    }
-  }
+  const servicePatch = servicePatchFromResolution(resolveServiceFromText(text, params.services));
+  if (servicePatch) Object.assign(patch, servicePatch);
   const dated = bookingDateFromUserTurn(text, params.todayIso);
   if (dated) patch.date = dated.date;
   const afterIntent = looksLikeAfterTimeIntent(text);

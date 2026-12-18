@@ -129,6 +129,12 @@ export type OrchestratorRouting = {
   turnDirective: string;
 
   /**
+   * The client corrected the service of an appointment already on file ("Mas eu pedi corte e barba").
+   * Routed as a reschedule of the same record: check_availability stays open even without a new hour.
+   */
+  serviceChangeOnUpcoming?: boolean;
+
+  /**
    * Set when the turn asks for the service (turnDirective === ASK_SERVICE) and the client has a usual one:
    * the agent suggests it ("Vai ser o de sempre, X?") and books only after a yes. Null otherwise.
    */
@@ -280,6 +286,25 @@ export function orchestrate(input: OrchestratorInput): OrchestratorRouting {
     intents = ["schedule"];
   }
 
+  // "Mas eu pedi corte e barba": the client fixes the service of the request. With an appointment
+  // on file it is a change of that same record (reschedule); otherwise it keeps the booking going.
+  let serviceChangeOnUpcoming = false;
+  if (
+    effectivePrimary === "unknown" &&
+    intentSet.serviceCorrection &&
+    intentSet.service != null &&
+    intentSet.service !== "ambiguous"
+  ) {
+    if (hasUpcomingAppointment) {
+      effectivePrimary = "reschedule";
+      intents = ["reschedule"];
+      serviceChangeOnUpcoming = true;
+    } else {
+      effectivePrimary = "schedule";
+      intents = ["schedule"];
+    }
+  }
+
   const continuable = new Set<IntentType>(["schedule", "reschedule", "cancel", "presence"]);
   if (
     effectivePrimary === "unknown" &&
@@ -324,6 +349,7 @@ export function orchestrate(input: OrchestratorInput): OrchestratorRouting {
     resumedPending,
     nextPending: askPlanName ? { intents: ["plan"], offered: true } : { intents: nextIntents, offered: false },
     waitlistMissingClock,
+    ...(serviceChangeOnUpcoming ? { serviceChangeOnUpcoming: true } : {}),
     ...barberDisclosure(barber),
   });
 }
@@ -568,6 +594,7 @@ export function buildTurnPlan(
     !input.intentSet.dateTime?.time &&
     !input.carriedClock &&
     !asideFromAgenda &&
+    !routing.serviceChangeOnUpcoming &&
     turnDirective !== ASK_CORTE_OR_COMBO &&
     turnDirective !== ASK_SERVICE
   ) {

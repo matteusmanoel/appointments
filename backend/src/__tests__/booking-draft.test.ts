@@ -526,8 +526,14 @@ describe("resolveMultipleServicesFromText", () => {
   const sobrancelha = { id: "00000000-0000-4000-8000-0000000000b2", name: "Sobrancelha", price: 15 };
   const catalog = [CORTE, COMBO, barba, sobrancelha];
 
-  it("'corte, barba e sobrancelha' returns all 3 distinct catalog services", () => {
+  it("'corte, barba e sobrancelha' keeps every requested service: combo (corte+barba) + sobrancelha", () => {
     const found = resolveMultipleServicesFromText("Quero fazer corte, barba e sobrancelha. Tem horário?", catalog);
+    const ids = found.map((s) => s.id).sort();
+    expect(ids).toEqual([COMBO.id, sobrancelha.id].sort());
+  });
+
+  it("'corte, barba e sobrancelha' without a combo returns all 3 distinct catalog services", () => {
+    const found = resolveMultipleServicesFromText("Quero fazer corte, barba e sobrancelha. Tem horário?", [CORTE, barba, sobrancelha]);
     const ids = found.map((s) => s.id).sort();
     expect(ids).toEqual([CORTE.id, barba.id, sobrancelha.id].sort());
   });

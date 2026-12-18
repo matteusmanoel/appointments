@@ -104,6 +104,37 @@ export async function getWhatsAppOrNull(barbershopId: string): Promise<WhatsAppS
   }
 }
 
+/**
+ * Session of one specific provider (the one that delivered the inbound message), so replies and
+ * media downloads go through the same instance. Null when that provider is not configured.
+ */
+export async function getWhatsAppForProviderOrNull(
+  barbershopId: string,
+  provider: WhatsAppProviderName,
+): Promise<WhatsAppSession | null> {
+  if (isNoopWhatsAppOutbound()) return createNoopWhatsAppSession();
+  try {
+    const row = await loadConnection(barbershopId, provider);
+    if (!row) return await getWhatsAppOrNull(barbershopId);
+    return sessionFromRow(row);
+  } catch (e) {
+    if (e instanceof WhatsAppNotConnectedError) return null;
+    throw e;
+  }
+}
+
+/** Downloads an inbound audio from the shop's Uazapi instance. Token never leaves this module. */
+export async function downloadUazapiInboundAudio(
+  barbershopId: string,
+  messageIds: string[],
+): Promise<{ base64: string; mimetype?: string }> {
+  const row = await loadConnection(barbershopId, "uazapi");
+  if (!row) throw new WhatsAppNotConnectedError("Conexão Uazapi não encontrada");
+  const session = sessionFromRow(row);
+  if (!(session instanceof UazapiSession)) throw new WhatsAppNotConnectedError("Conexão Uazapi não encontrada");
+  return session.downloadInboundAudio(messageIds);
+}
+
 export async function ensureWhatsAppSession(
   barbershopId: string,
   provider: WhatsAppProviderName = defaultWhatsAppProvider(),
