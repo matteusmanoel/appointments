@@ -24,7 +24,7 @@ import { getUsageAndLimit } from "../ai/usage-limits.js";
 import { aiUsageAlertThresholdPct, usageReachedThreshold } from "../ai/usage-alert.js";
 import { requireWhatsAppConnectAllowed } from "../lib/billing-gates.js";
 import { knowledgeRouter } from "./knowledge.js";
-import { brPhoneMatchKeys, brPhonesMatch, canonicalizeBrPhoneDigits } from "../lib/phone-match.js";
+import { brPhoneMatchKeys, brPhonesMatch, canonicalizeBrPhoneDigits, phoneForUazapiConnect } from "../lib/phone-match.js";
 import { webhookErrorText } from "../integrations/whatsapp/webhook-auth.js";
 import {
   defaultWhatsAppProvider,
@@ -192,7 +192,7 @@ whatsappRouter.post("/connect", requireWhatsAppConnectAllowed, async (req: Reque
     res.setHeader("Cache-Control", "no-store");
     const barbershopId = getBarbershopId(req);
     const body = z.object({ phone: z.string().optional() }).safeParse(req.body);
-    const phone = body.success ? body.data.phone : undefined;
+    const phone = phoneForUazapiConnect(body.success ? body.data.phone : undefined);
     const session = await ensureWhatsAppSession(barbershopId);
     const result = await session.connect({ phone });
     res.json(result);
@@ -1045,7 +1045,7 @@ whatsappRouter.post("/uazapi/start", requireWhatsAppConnectAllowed, async (req: 
     res.setHeader("Cache-Control", "no-store");
     const barbershopId = getBarbershopId(req);
     const body = z.object({ phone: z.string().optional() }).safeParse(req.body);
-    const phone = body.success ? body.data.phone : undefined;
+    const phone = phoneForUazapiConnect(body.success ? body.data.phone : undefined);
 
     const webhookUrl = config.uazapiWebhookPublicUrl;
     if (!webhookUrl) {
@@ -1436,7 +1436,7 @@ whatsappRouter.get("/ai-settings", async (req: Request, res: Response): Promise<
     });
   } catch (e) {
     console.error("whatsapp ai-settings get:", e);
-    res.status(500).json({ error: "Failed to get AI settings" });
+    res.status(500).json({ error: "Não foi possível carregar as configurações da IA." });
   }
 });
 
@@ -1581,7 +1581,7 @@ whatsappRouter.put("/ai-settings", async (req: Request, res: Response): Promise<
     });
   } catch (e) {
     console.error("whatsapp ai-settings put:", e);
-    res.status(500).json({ error: "Failed to update AI settings" });
+    res.status(500).json({ error: "Não foi possível salvar as configurações da IA." });
   }
 });
 

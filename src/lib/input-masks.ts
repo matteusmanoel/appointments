@@ -58,6 +58,18 @@ export function parsePhoneBR(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/**
+ * Dígitos para parear no WhatsApp. Nacional de 10 ou 11 dígitos ganha o DDI 55.
+ * Sem o 55, o DDD 45 é lido como Dinamarca e o código de pareamento falha.
+ */
+export function toBrazilInternationalDigits(raw: string | null | undefined): string {
+  const digits = (raw ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) return digits;
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+  return digits;
+}
+
 /** Formata dígitos como CNPJ: XX.XXX.XXX/XXXX-XX */
 export function formatCNPJ(digits: string): string {
   const d = digits.replace(/\D/g, "").slice(0, 14);

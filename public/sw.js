@@ -1,9 +1,10 @@
-const CACHE_NAME = "navalhia-v2";
+const CACHE_NAME = "navalhia-v3";
 const CORE_ASSETS = [
   "/",
   "/index.html",
   "/manifest.json",
-  "/logo-app.svg",
+  "/logo-v5.png",
+  "/favicon.ico",
 ];
 
 self.addEventListener("install", (event) => {

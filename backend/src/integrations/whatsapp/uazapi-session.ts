@@ -14,6 +14,7 @@ import type { InstanceStatusResult } from "../uazapi/client.js";
 import { encrypt } from "../encryption.js";
 import { pool } from "../../db.js";
 import { config } from "../../config.js";
+import { phoneForUazapiConnect } from "../../lib/phone-match.js";
 import { webhookErrorText } from "./webhook-auth.js";
 import type {
   ConnectResult,
@@ -50,6 +51,21 @@ function extractQr(raw: InstanceStatusResult | undefined): { qr?: string; pairin
     (typeof inst?.paircode === "string" && inst.paircode) ||
     (typeof raw.pairingCode === "string" ? raw.pairingCode : undefined);
   return { qr, pairingCode };
+}
+
+function extractConnectedPhone(raw: InstanceStatusResult | undefined): string | null {
+  if (!raw) return null;
+  const owner = typeof raw.instance?.owner === "string" ? raw.instance.owner.replace(/\D/g, "") : "";
+  if (owner) return owner;
+  const status = raw.status;
+  if (status && typeof status === "object" && "jid" in status) {
+    const jid = (status as { jid?: unknown }).jid;
+    if (typeof jid === "string") {
+      const digits = jid.split("@")[0]?.replace(/\D/g, "") ?? "";
+      return digits || null;
+    }
+  }
+  return null;
 }
 
 function extractMessageId(payload: unknown): string {
@@ -143,7 +159,7 @@ export class UazapiSession implements WhatsAppSession {
     }
     const raw = (await instanceConnect({
       token: this.token,
-      phone: opts?.phone,
+      phone: phoneForUazapiConnect(opts?.phone),
     })) as InstanceStatusResult;
     const status = mapUazapiState(raw, "connecting");
     await pool.query(
@@ -161,7 +177,31 @@ export class UazapiSession implements WhatsAppSession {
     const raw = await instanceStatus(this.token);
     const status = mapUazapiState(raw, this.row.status);
     const { qr, pairingCode } = extractQr(raw);
-    return { status, connected: status === "connected", qr, pairingCode, phone: this.row.whatsapp_phone };
+    const connectedDigits = status === "connected" ? extractConnectedPhone(raw) : null;
+    const phone = connectedDigits ? phoneForUazapiConnect(connectedDigits) ?? connectedDigits : null;
+    const statusChanged = status !== this.row.status;
+    const phoneChanged = !!phone && phone !== this.row.whatsapp_phone;
+    if (statusChanged || phoneChanged) {
+      await pool.query(
+        `UPDATE public.barbershop_whatsapp_connections
+         SET status = $1,
+             connected_at = CASE WHEN $1 = 'connected' THEN COALESCE(connected_at, now()) ELSE connected_at END,
+             disconnected_at = CASE WHEN $1 = 'disconnected' THEN now() ELSE disconnected_at END,
+             whatsapp_phone = CASE WHEN $1 = 'connected' THEN COALESCE($3, whatsapp_phone) ELSE whatsapp_phone END,
+             updated_at = now()
+         WHERE barbershop_id = $2 AND provider = 'uazapi'`,
+        [status, this.barbershopId, phone],
+      );
+      this.row.status = status;
+      if (status === "connected" && phone) this.row.whatsapp_phone = phone;
+    }
+    return {
+      status,
+      connected: status === "connected",
+      qr,
+      pairingCode,
+      phone: phone ?? this.row.whatsapp_phone,
+    };
   }
 
   async disconnect(): Promise<void> {

@@ -2,10 +2,16 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const created: Record<string, unknown>[] = [];
+const dbState = vi.hoisted(() => ({ rows: [] as { subscription_status: string | null }[] }));
 vi.hoisted(() => {
   process.env.STRIPE_SECRET_KEY = "sk_test_fake_for_unit_tests";
   process.env.STRIPE_PRICE_ID_PRO = "price_pro_fake";
 });
+vi.mock("../db.js", () => ({
+  pool: {
+    query: async () => ({ rows: dbState.rows, rowCount: dbState.rows.length }),
+  },
+}));
 vi.mock("stripe", () => {
   class FakeStripe {
     checkout = {
@@ -37,6 +43,7 @@ const post = (path: string, b: object) =>
 describe("aceite do aviso de risco do WhatsApp no checkout (servidor)", () => {
   beforeEach(() => {
     created.length = 0;
+    dbState.rows = [];
     delete process.env.CHECKOUT_REQUIRE_RISK_ACCEPTANCE;
   });
 
@@ -67,6 +74,23 @@ describe("aceite do aviso de risco do WhatsApp no checkout (servidor)", () => {
       expect(md.whatsapp_risk_accepted_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(md.whatsapp_risk_notice_version).toBe(WHATSAPP_RISK_NOTICE_VERSION);
     }
+  });
+
+  it("e-mail com conta ativa não abre outro checkout", async () => {
+    dbState.rows = [{ subscription_status: "active" }];
+    const r = await post("/api/billing/checkout", { ...body, whatsapp_risk_accepted: true });
+    const embedded = await post("/api/billing/checkout_embedded", { ...body, whatsapp_risk_accepted: true });
+    expect(r.status).toBe(409);
+    expect(embedded.status).toBe(409);
+    expect(r.body.error).toMatch(/já possui uma conta ativa/);
+    expect(created).toHaveLength(0);
+  });
+
+  it("assinatura encerrada não bloqueia um novo checkout", async () => {
+    dbState.rows = [{ subscription_status: "canceled" }];
+    const r = await post("/api/billing/checkout", { ...body, whatsapp_risk_accepted: true });
+    expect(r.status).toBe(200);
+    expect(created).toHaveLength(1);
   });
 
   it("aceite com tipo errado ('true' string) não vale", async () => {

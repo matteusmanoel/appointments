@@ -15,6 +15,8 @@ import { ConfirmDialog } from "@/components/shared";
 import { LoadingState } from "@/components/LoadingState";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { InfoHint } from "@/components/InfoHint";
+import { toBrazilInternationalDigits } from "@/lib/input-masks";
 
 export type ConnectTabProps = {
   loading: boolean;
@@ -124,6 +126,8 @@ export function ConnectTab({
   const [connectingRemainingPct, setConnectingRemainingPct] = useState(100);
   /** Após fim da barra: exibir o reset ao usuário */
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
+  /** qr = sem número; code = o dono pediu código de pareamento. */
+  const [connectMode, setConnectMode] = useState<"qr" | "code" | null>(null);
   const [refetchResult, setRefetchResult] = useState<"success" | "error" | null>(null);
   const [refetchResultMessage, setRefetchResultMessage] = useState<string | null>(null);
   const expiredRef = useRef(onPairingExpired);
@@ -149,10 +153,14 @@ export function ConnectTab({
     }
   }, [isConnecting]);
 
-  const hasQr = !!statusData?.qr;
+  const hasPairingSurface = !!(statusData?.qr || statusData?.pairingCode);
 
-  // Barra regressiva: só começa quando o QR Code aparece na tela (antes, o tempo corria sem o dono ver nada).
-  // Se o QR nunca aparecer, desiste depois de QR_WAIT_MAX_SECONDS. No zero, sem conexão, o pareamento acaba e não recomeça.
+  useEffect(() => {
+    if (!isConnecting) setConnectMode(null);
+  }, [isConnecting]);
+
+  // Barra regressiva: começa quando o QR ou o código aparece (antes, o tempo corria sem o dono ver nada).
+  // Se nenhum dos dois aparecer, desiste depois de QR_WAIT_MAX_SECONDS.
   useEffect(() => {
     if (!isConnecting) {
       setConnectingRemainingPct(100);
@@ -160,25 +168,28 @@ export function ConnectTab({
       return;
     }
     const waitStart = Date.now();
-    let qrStart: number | null = hasQr ? waitStart : null;
+    let surfaceStart: number | null = hasPairingSurface ? waitStart : null;
     const durationMs = connectionTimeoutSeconds * 1000;
+    const waitingForCode = connectMode === "code";
     const interval = setInterval(() => {
       const now = Date.now();
-      if (hasQr && qrStart === null) qrStart = now;
+      if (hasPairingSurface && surfaceStart === null) surfaceStart = now;
       let expired = false;
       let message = "";
-      if (qrStart === null) {
+      if (surfaceStart === null) {
         setConnectingRemainingPct(100);
         if (now - waitStart >= QR_WAIT_MAX_SECONDS * 1000) {
           expired = true;
-          message = "Não conseguimos gerar o QR Code agora. Clique em Conectar para tentar de novo.";
+          message = waitingForCode
+            ? "Não conseguimos gerar o código de pareamento agora. Clique em Conectar para tentar de novo."
+            : "Não conseguimos gerar o QR Code agora. Clique em Conectar para tentar de novo.";
         }
       } else {
-        const elapsed = now - qrStart;
+        const elapsed = now - surfaceStart;
         setConnectingRemainingPct(Math.max(0, 100 - (elapsed / durationMs) * 100));
         if (elapsed >= durationMs) {
           expired = true;
-          message = "O tempo de pareamento acabou. Clique em Conectar para gerar um novo QR Code.";
+          message = "O tempo de pareamento acabou. Clique em Conectar para gerar um novo código.";
         }
       }
       if (expired && !expiredFiredRef.current) {
@@ -190,7 +201,7 @@ export function ConnectTab({
       }
     }, 150);
     return () => clearInterval(interval);
-  }, [isConnecting, connectionTimeoutSeconds, hasQr]);
+  }, [isConnecting, connectionTimeoutSeconds, hasPairingSurface, connectMode]);
 
   useEffect(() => {
     if (acceptedPolicy && acceptedUse && barbershopId) {
@@ -221,8 +232,9 @@ export function ConnectTab({
         </div>
         <div>
           <h3 className="text-base font-semibold text-foreground md:text-lg">Conectar WhatsApp</h3>
-          <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-            Pareie seu número pelo QR Code ou código no WhatsApp Business. Depois você pode testar envio e pausar a IA para atendimento manual.
+          <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+            Pareie o número da barbearia.
+            <InfoHint text="Use o QR Code ou o código no WhatsApp. Depois você pode enviar um teste e pausar o atendimento automático." />
           </p>
         </div>
       </div>
@@ -406,7 +418,9 @@ export function ConnectTab({
                 Conectando…
               </Badge>
               <span className="text-sm text-muted-foreground">
-                Aguardando pareamento. Escaneie o QR Code com o {appKind === "business" ? "WhatsApp Business" : "WhatsApp"}.
+                {connectMode === "code"
+                  ? "Aguardando o código no WhatsApp."
+                  : `Escaneie o QR Code com o ${appKind === "business" ? "WhatsApp Business" : "WhatsApp"}.`}
               </span>
             </div>
           ) : (
@@ -450,17 +464,21 @@ export function ConnectTab({
                     WhatsApp comum (pessoal)
                   </label>
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
                   {appKind === "business"
-                    ? "Os passos do QR Code vão aparecer para o WhatsApp Business."
-                    : "Funciona também com o WhatsApp comum. Recomendamos um número exclusivo da barbearia (veja o aviso sobre o WhatsApp)."}
+                    ? "Os passos abaixo são do WhatsApp Business."
+                    : "Funciona também com o WhatsApp comum."}
+                  <InfoHint text="Use um número exclusivo da barbearia, não o pessoal." />
                 </p>
               </fieldset>
               <div className="flex flex-wrap items-end gap-2 pt-1">
                 <div className="w-full space-y-1 sm:w-auto">
-                  <Label htmlFor="connect-phone" className="text-xs">
-                    Número do WhatsApp (opcional)
-                  </Label>
+                  <div className="flex items-center gap-1">
+                    <Label htmlFor="connect-phone" className="text-xs">
+                      Número do WhatsApp (opcional)
+                    </Label>
+                    <InfoHint label="Sobre o número" text="Preencha para receber o código. Vazio gera só o QR Code. O DDI 55 entra automaticamente." />
+                  </div>
                   <Input
                     id="connect-phone"
                     type="tel"
@@ -473,7 +491,12 @@ export function ConnectTab({
                   />
                 </div>
                 <Button
-                  onClick={() => onStart(whatsappPhone.trim() || undefined)}
+                  onClick={() => {
+                    const national = whatsappPhone.replace(/\D/g, "");
+                    const international = national ? toBrazilInternationalDigits(national) : "";
+                    setConnectMode(international ? "code" : "qr");
+                    onStart(international || undefined);
+                  }}
                   disabled={!canConnect}
                 >
                   {startPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -485,7 +508,7 @@ export function ConnectTab({
                   </p>
                 )}
                 <p className="w-full text-xs text-muted-foreground">
-                  Número (opcional): preencha só se preferir conectar por código em vez de QR Code.
+                  Sem número, mostramos o QR Code. Com número, só o código de pareamento.
                 </p>
               </div>
             </>
@@ -584,11 +607,7 @@ export function ConnectTab({
               {appKind === "business" ? "Conectar com WhatsApp Business" : "Conectar com WhatsApp"}
             </h3>
             <p className="text-xs text-muted-foreground font-normal mt-0.5">
-              {appKind === "business" ? (
-                <>Use o app <strong>WhatsApp Business</strong> no celular. Siga os passos abaixo:</>
-              ) : (
-                <>Use o app <strong>WhatsApp</strong> no celular, de preferência com um número exclusivo da barbearia. Siga os passos abaixo:</>
-              )}
+              {connectMode === "code" ? "Digite o código no WhatsApp." : "Escaneie o QR Code no WhatsApp."}
             </p>
           </CardHeader>
           <CardContent className="grid gap-6 md:grid-cols-2 md:gap-8">
@@ -598,31 +617,47 @@ export function ConnectTab({
                 <li>Toque no menu <strong>(⋮)</strong> ou em <strong>Configurações</strong>.</li>
                 <li>Toque em <strong>Aparelhos conectados</strong> ou <strong>Dispositivos vinculados</strong>.</li>
                 <li>Toque em <strong>Conectar um dispositivo</strong>.</li>
-                <li>Escaneie o QR Code ao lado com a câmera do celular (ou use o código de pareamento).</li>
+                <li>
+                  {connectMode === "code"
+                    ? "Toque em Conectar com número de telefone e digite o código."
+                    : "Escaneie o QR Code ao lado com a câmera do celular."}
+                </li>
               </ol>
             </div>
 
             <div className="flex flex-col items-center gap-4 min-w-0">
-              {statusData?.qr ? (
-                <img
-                  src={
-                    typeof statusData.qr === "string" && statusData.qr.startsWith("data:")
-                      ? statusData.qr
-                      : `data:image/png;base64,${statusData.qr}`
-                  }
-                  alt="QR Code para pareamento no WhatsApp Business"
-                  className="w-64 h-64 max-w-full object-contain rounded-xl border border-border bg-background p-2 shadow-sm"
-                />
-              ) : (
-                <div className="w-64 h-64 max-w-full bg-muted animate-pulse rounded-xl border border-border flex items-center justify-center p-4 text-center">
-                  <span className="text-sm text-muted-foreground">Gerando seu QR Code…</span>
-                </div>
-              )}
-              {statusData?.pairingCode && (
-                <p className="text-sm text-muted-foreground text-center w-full">
-                  Código de pareamento: <strong className="font-mono">{statusData.pairingCode}</strong>
-                </p>
-              )}
+              {(() => {
+                const codeFirst = connectMode === "code";
+                const showCode = !!statusData?.pairingCode && (codeFirst || !statusData?.qr);
+                const showQr = !!statusData?.qr && !showCode;
+                if (showCode) {
+                  return (
+                    <p className="text-center text-sm text-muted-foreground">
+                      Código de pareamento: <strong className="font-mono text-base text-foreground">{statusData?.pairingCode}</strong>
+                    </p>
+                  );
+                }
+                if (showQr && statusData?.qr) {
+                  return (
+                    <img
+                      src={
+                        typeof statusData.qr === "string" && statusData.qr.startsWith("data:")
+                          ? statusData.qr
+                          : `data:image/png;base64,${statusData.qr}`
+                      }
+                      alt="QR Code para pareamento no WhatsApp"
+                      className="w-64 h-64 max-w-full object-contain rounded-xl border border-border bg-background p-2 shadow-sm"
+                    />
+                  );
+                }
+                return (
+                  <div className="w-64 h-64 max-w-full bg-muted animate-pulse rounded-xl border border-border flex items-center justify-center p-4 text-center">
+                    <span className="text-sm text-muted-foreground">
+                      {codeFirst ? "Gerando o código de pareamento…" : "Gerando seu QR Code…"}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-2 w-full max-w-sm">
                 <div className="flex justify-between gap-2 text-xs text-muted-foreground">

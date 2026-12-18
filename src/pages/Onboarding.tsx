@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CheckCircle2, Mail, Loader2 } from "lucide-react";
-import { billingApi, authApi } from "@/lib/api";
+import { Loader2 } from "lucide-react";
+import { billingApi, authApi, ApiError } from "@/lib/api";
 import { LoadingState } from "@/components/LoadingState";
 import { SupportContactLine } from "@/components/SupportContact";
 import { useAuth } from "@/contexts/AuthContext";
@@ -41,6 +41,31 @@ export default function Onboarding() {
   const [error, setError] = useState<string | null>(null);
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [recoverySending, setRecoverySending] = useState(false);
+  const enteredRef = useRef(false);
+
+  const enterPanel = useCallback(async (token: string) => {
+    if (!token || enteredRef.current) return;
+    enteredRef.current = true;
+    setEntering(true);
+    try {
+      await loginWithToken(token, { skipRefetch: true });
+      navigate("/app", { replace: true });
+    } catch {
+      enteredRef.current = false;
+      setEntering(false);
+      toastError("Não foi possível entrar. Tente de novo.");
+    }
+  }, [loginWithToken, navigate]);
+
+  const applySession = useCallback((res: { email: string; barbershop_name?: string; token?: string; message?: string }) => {
+    setData(res);
+    if (res.token) {
+      setState("ready");
+      void enterPanel(res.token);
+      return;
+    }
+    setState("pending");
+  }, [enterPanel]);
 
   const loadSession = useCallback(() => {
     if (!sessionId) {
@@ -51,15 +76,12 @@ export default function Onboarding() {
     setState("loading");
     setError(null);
     fetchSession(sessionId)
-      .then((res) => {
-        setData(res);
-        setState(res.token ? "ready" : "pending");
-      })
+      .then(applySession)
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Erro ao carregar dados");
         setState("error");
       });
-  }, [sessionId]);
+  }, [sessionId, applySession]);
 
   useEffect(() => {
     loadSession();
@@ -89,16 +111,21 @@ export default function Onboarding() {
       // Stop after ~45s and show fallback actions.
       if (Date.now() - startedAt > 45_000) {
         setState("consumed");
-        setData((d) => d ?? { email: "", message: "Seu acesso está sendo criado. Se não entrar automaticamente, clique em Ir para o painel e use 'Esqueci minha senha'." });
+        setData((d) => d ?? { email: "", message: "Seu acesso está sendo criado. Entre com o e-mail do pagamento ou gere uma nova senha." });
         return;
       }
       try {
         const res = await fetchSession(sessionId);
         if (cancelled) return;
-        setData(res);
-        if (res.token) setState("ready");
-      } catch {
-        // Ignore transient errors during provisioning; keep polling
+        applySession(res);
+        if (res.token) return;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 410)) {
+          if (cancelled) return;
+          setError(err.message);
+          setState("error");
+          return;
+        }
       }
       if (!cancelled) setTimeout(tick, 1500);
     };
@@ -107,22 +134,10 @@ export default function Onboarding() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [state, sessionId]);
+  }, [state, sessionId, applySession]);
 
   // Must run unconditionally (Rules of Hooks) — used in "consumed" and "ready" UI below.
   const emailForRecovery = useMemo(() => (data?.email || recoveryEmail).trim(), [data?.email, recoveryEmail]);
-
-  const enterPanel = async () => {
-    if (!data?.token || entering) return;
-    setEntering(true);
-    try {
-      await loginWithToken(data.token, { skipRefetch: true });
-      navigate("/app", { replace: true });
-    } catch {
-      toastError("Não foi possível entrar. Tente de novo.");
-      setEntering(false);
-    }
-  };
 
   if (state === "loading") {
     return <LoadingState fullPage className="bg-muted" />;
@@ -177,8 +192,8 @@ export default function Onboarding() {
             <Button onClick={loadSession} variant="outline">
               Tentar novamente
             </Button>
-            <Link to="/login?first_access=1">
-              <Button>Ir para o painel</Button>
+            <Link to="/login">
+              <Button>Fazer login</Button>
             </Link>
             <Link to="/">
               <Button variant="outline">Voltar ao início</Button>
@@ -190,28 +205,17 @@ export default function Onboarding() {
     );
   }
 
-  if (state === "pending") {
+  if (state === "pending" || (state === "ready" && entering)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted p-4">
-        <div className="bg-background rounded-lg shadow-lg p-6 max-w-md w-full text-center space-y-4">
+        <div className="bg-background rounded-lg shadow-lg p-6 max-w-md w-full text-center space-y-3">
           <div className="flex items-center justify-center gap-2">
             <Loader2 className="w-5 h-5 animate-spin" />
-            <p className="font-medium">Pagamento confirmado</p>
+            <p className="font-medium">Preparando seu painel...</p>
           </div>
           <p className="text-sm text-muted-foreground">
-            Aguarde enquanto estamos criando seu usuário e preparando o primeiro acesso.
+            Pagamento confirmado. Estamos criando seu acesso.
           </p>
-          {data?.message && (
-            <p className="text-xs text-muted-foreground">{data.message}</p>
-          )}
-          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
-            <Button onClick={loadSession} variant="outline">
-              Atualizar
-            </Button>
-            <Link to="/login?first_access=1">
-              <Button>Ir para o painel</Button>
-            </Link>
-          </div>
           <SupportContactLine className="text-center text-sm text-muted-foreground" />
         </div>
       </div>
@@ -224,7 +228,7 @@ export default function Onboarding() {
         <div className="bg-background rounded-xl shadow-lg border max-w-lg w-full p-6 md:p-8 space-y-4">
           <h1 className="text-xl font-semibold">Pagamento confirmado</h1>
           <p className="text-sm text-muted-foreground">
-            {data?.message || "Seu acesso está sendo criado. Se não entrar, gere uma nova senha."}
+            {data?.message || "Seu acesso está sendo criado. Entre com o e-mail do pagamento ou gere uma nova senha."}
           </p>
           {emailForRecovery && (
             <Button
@@ -235,9 +239,12 @@ export default function Onboarding() {
               {recoverySending ? "Enviando..." : "Gerar nova senha"}
             </Button>
           )}
-          <Link to="/login?first_access=1">
-            <Button className="w-full">Ir para o painel</Button>
+          <Link to="/login">
+            <Button className="w-full">Fazer login</Button>
           </Link>
+          <Button variant="outline" className="w-full" onClick={loadSession}>
+            Tentar de novo
+          </Button>
           <SupportContactLine className="text-center text-sm text-muted-foreground" />
         </div>
       </div>
@@ -247,23 +254,12 @@ export default function Onboarding() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/30 flex flex-col items-center justify-center p-4">
       <div className="bg-background rounded-xl border shadow-lg max-w-md w-full p-6 md:p-8">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5 text-primary" />
-          </div>
-          <h1 className="text-xl font-semibold">Pagamento confirmado</h1>
-        </div>
+        <h1 className="text-xl font-semibold mb-2">Não foi possível entrar agora</h1>
         <p className="text-sm text-muted-foreground mb-4">
-          Na próxima tela você define sua senha.
+          O pagamento foi confirmado. Tente entrar de novo. Na próxima tela você define sua senha.
         </p>
-        {data?.email && (
-          <div className="rounded-lg bg-muted px-4 py-3 mb-6 flex items-center justify-center gap-2">
-            <Mail className="w-4 h-4 text-muted-foreground shrink-0" />
-            <span className="text-sm font-mono break-all">{data.email}</span>
-          </div>
-        )}
-        <Button className="w-full" disabled={entering || !data?.token} onClick={() => void enterPanel()}>
-          {entering ? "Entrando..." : "Entrar no painel"}
+        <Button className="w-full" disabled={!data?.token} onClick={() => data?.token && void enterPanel(data.token)}>
+          Entrar no painel
         </Button>
         <SupportContactLine className="mt-4 text-center text-sm text-muted-foreground" />
       </div>

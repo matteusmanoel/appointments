@@ -16,6 +16,9 @@ vi.hoisted(() => {
   process.env.STRIPE_SECRET_KEY = "sk_test_fake_for_unit_tests";
   process.env.STRIPE_PRICE_ID_PRO = "price_pro_fake";
 });
+vi.mock("../db.js", () => ({
+  pool: { query: async () => ({ rows: [], rowCount: 0 }) },
+}));
 vi.mock("stripe", () => {
   class FakeStripe {
     checkout = {

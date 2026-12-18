@@ -1,11 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { loadStripe } from "@stripe/stripe-js";
 import {
   EmbeddedCheckoutProvider,
   EmbeddedCheckout,
 } from "@stripe/react-stripe-js";
-import { CheckCircle2, SendHorizontal } from "lucide-react";
+import { ArrowLeft, CheckCircle2, SendHorizontal } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +35,8 @@ import {
 } from "@/lib/whatsapp-risk-notice";
 import { cn } from "@/lib/utils";
 import { getCheckoutTrackingFields, trackInitiateCheckout } from "@/lib/tracking";
+import { InfoHint } from "@/components/InfoHint";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "";
 
@@ -42,27 +45,51 @@ const STEPS = [
     id: "email",
     label: "E-mail",
     question: "Qual é o seu e-mail?",
-    incentive: "Quase lá. É neste e-mail que chega o acesso.",
+    incentive: "O acesso chega neste e-mail.",
+    hint: "É o e-mail da conta. Você entra no painel com ele.",
   },
   {
     id: "phone",
     label: "Telefone",
     question: "Qual é o seu telefone?",
-    incentive: "Usamos só para o onboarding da sua barbearia.",
+    incentive: "DDD + número.",
+    hint: "Usamos só no onboarding da barbearia.",
   },
   {
     id: "name",
     label: "Barbearia",
     question: "Qual é o nome da barbearia?",
-    incentive: "Esse nome aparece no link e no painel.",
+    incentive: "Aparece no link e no painel.",
+    hint: "Pode ser o nome que o cliente já conhece.",
   },
   {
     id: "plan",
     label: "Plano",
     question: "Selecione o plano.",
-    incentive: "O Profissional é o caminho mais curto para o WhatsApp atender por você.",
+    incentive: "Sem fidelidade. Cancele quando quiser.",
+    hint: "O Profissional inclui o atendente de WhatsApp 24h.",
   },
 ] as const;
+
+function httpStatus(err: unknown): number | null {
+  if (!err || typeof err !== "object" || !("status" in err)) return null;
+  const status = (err as { status?: unknown }).status;
+  return typeof status === "number" ? status : null;
+}
+
+function BackButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label="Voltar"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+    >
+      <ArrowLeft className="h-5 w-5" />
+    </button>
+  );
+}
 
 const PLAN_FEATURES: Record<BillingPlan, string[]> = {
   essential: ["Painel e link de agendamento", "Barbeiros sem limite de cadastro", "Cliente agenda online 24h", "Sem atendente de WhatsApp"],
@@ -145,6 +172,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
   const [fieldError, setFieldError] = useState("");
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [riskNudge, setRiskNudge] = useState(0);
+  const [accountExists, setAccountExists] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const identity = {
@@ -225,6 +253,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       return;
     }
     setError(null);
+    setAccountExists(false);
     setLoading(true);
     const body = {
       barbershop_name: identity.name.trim(),
@@ -246,6 +275,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         window.location.href = url;
       }
     } catch (err) {
+      setAccountExists(httpStatus(err) === 409);
       setError(checkoutErrorMessage(err));
     } finally {
       setLoading(false);
@@ -263,6 +293,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
 
   const handleFallbackRedirect = async () => {
     setError(null);
+    setAccountExists(false);
     if (!riskAccepted) {
       setError(WHATSAPP_RISK_REQUIRED_MESSAGE);
       return;
@@ -281,6 +312,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       });
       window.location.href = url;
     } catch (err) {
+      setAccountExists(httpStatus(err) === 409);
       setError(checkoutErrorMessage(err));
       setLoading(false);
     }
@@ -291,6 +323,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       setView("form");
       setClientSecret(null);
       setError(null);
+      setAccountExists(false);
       setFieldError("");
       setRiskAccepted(false);
       setRiskNudge(0);
@@ -351,7 +384,14 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
     row.classList.add("checkout-risk-shake");
   }, [riskNudge, fieldError]);
 
+  const loginHint = accountExists ? (
+    <Link to="/login" className="mt-2 inline-flex text-sm font-semibold text-primary underline underline-offset-2">
+      Fazer login
+    </Link>
+  ) : null;
+
   return (
+    <TooltipProvider delayDuration={200}>
     <Dialog
       open={open}
       onOpenChange={(o) => (!loading ? onOpenChange(o) : undefined)}
@@ -371,7 +411,21 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       >
         {view === "form" ? (
           <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-1 flex-col">
-            <div className={cn("flex items-center gap-3 px-6 pr-14 pt-6", step.id === "plan" && "max-md:hidden")}>
+            <div
+              className="h-1 w-full shrink-0 bg-white/10"
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={steps.length}
+              aria-valuenow={safeIndex + 1}
+              aria-label="Progresso do checkout"
+              data-testid="checkout-progress"
+            >
+              <div
+                className="checkout-progress-fill h-full bg-gradient-to-r from-primary to-violet-400"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <div className={cn("flex items-center gap-3 px-6 pr-14 pt-5", step.id === "plan" && "max-md:hidden")}>
               <img
                 src="/logo-v5.png"
                 alt=""
@@ -387,7 +441,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
               className={cn(
                 "min-h-0 flex-1 overflow-x-hidden px-6",
                 step.id === "plan"
-                  ? "flex flex-col overflow-y-auto pb-1 pt-3 md:py-4"
+                  ? "overflow-y-auto pb-2 pt-3 md:py-4"
                   : "flex flex-col justify-center overflow-y-auto py-4",
               )}
             >
@@ -395,18 +449,21 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 key={step.id}
                 className={cn(
                   slideDir === "next" ? "checkout-step-next" : "checkout-step-prev",
-                  step.id === "plan" && "flex min-h-0 flex-1 flex-col",
+                  step.id === "plan" && "md:flex md:min-h-0 md:flex-1 md:flex-col",
                 )}
               >
                 <DialogHeader className={cn("mb-5 space-y-2 text-left", step.id === "plan" && "max-md:sr-only")}>
                   <DialogTitle className="font-display text-2xl font-bold leading-tight text-white sm:text-3xl">
                     {step.question}
                   </DialogTitle>
-                  <DialogDescription className="text-sm text-white/55">
-                    {account && step.id === "plan"
-                      ? "O plano em uso está marcado. Escolha outro para alterar a assinatura."
-                      : step.incentive}
-                  </DialogDescription>
+                  <div className="flex items-center gap-1.5">
+                    <DialogDescription className="text-sm text-white/55">
+                      {account && step.id === "plan"
+                        ? "O plano em uso está marcado."
+                        : step.incentive}
+                    </DialogDescription>
+                    <InfoHint text={account && step.id === "plan" ? "Escolha outro plano para alterar a assinatura." : step.hint} />
+                  </div>
                 </DialogHeader>
                 {step.id === "email" && (
                   <div className="space-y-2">
@@ -497,7 +554,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 )}
 
                 {step.id === "plan" && (
-                  <div role="radiogroup" aria-label="Plano" className="grid min-h-0 flex-1 grid-cols-1 grid-rows-3 gap-2.5 pt-1 md:grid-cols-3 md:grid-rows-1 md:gap-4 md:pt-4">
+                  <div role="radiogroup" aria-label="Plano" className="grid grid-cols-1 content-start gap-3 pb-1 md:min-h-0 md:flex-1 md:grid-cols-3 md:grid-rows-1 md:gap-4 md:pt-4">
                     {BILLING_PLANS.map((p) => {
                       const selected = plan === p.id;
                       const featured = p.id === "pro";
@@ -510,7 +567,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                           aria-checked={selected}
                           onClick={() => setPlan(p.id)}
                           className={cn(
-                            "relative flex h-full min-h-0 w-full rounded-2xl p-1 pr-5 text-left transition-all duration-200",
+                            "relative flex w-full rounded-2xl p-1 text-left transition-all duration-200 md:h-full md:min-h-0 md:pr-5",
                             selected
                               ? "bg-gradient-to-b from-primary via-violet-500 to-violet-300 shadow-[0_0_40px_hsl(262_83%_58%/0.6)]"
                               : "bg-white/10 hover:bg-white/20",
@@ -524,7 +581,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                           )}
                           <span
                             className={cn(
-                              "flex h-full min-h-0 w-full min-w-0 flex-col gap-1.5 overflow-hidden rounded-2xl px-4 md:gap-3 md:px-5 md:py-5",
+                              "flex w-full min-w-0 flex-col gap-2 rounded-2xl px-4 py-3 md:h-full md:min-h-0 md:gap-3 md:overflow-hidden md:px-5 md:py-5",
                               featured ? "pt-8 pb-3 md:pt-5" : "py-3",
                               selected
                                 ? "bg-gradient-to-b from-[#2a2158] via-[#1a1630] to-[#12101c]"
@@ -545,9 +602,9 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                               <span className="font-display text-xl font-bold leading-tight text-white md:text-2xl">{p.price}</span>
                             </span>
                             <span className="hidden text-sm text-white/40 md:block">{p.desc}</span>
-                            <span className="mt-1 flex min-h-0 flex-1 flex-col justify-evenly gap-2">
+                            <span className="mt-1 flex flex-col gap-1.5">
                               {PLAN_FEATURES[p.id].map((feature) => (
-                                <span key={feature} className="flex items-start gap-2 text-sm leading-snug text-white/80 md:text-base">
+                                <span key={feature} className="flex items-start gap-2 text-[13px] leading-snug text-white/80 md:text-base">
                                   <CheckCircle2 className={cn("mt-0.5 h-4 w-4 shrink-0 md:h-5 md:w-5", selected ? "text-primary" : "text-primary/70")} />
                                   {feature}
                                 </span>
@@ -570,59 +627,64 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     {fieldError}
                   </p>
                 )}
-                {error && step.id !== "plan" && <CheckoutErrorAlert message={error} className="mt-2" />}
+                {error && step.id !== "plan" && (
+                  <div className="mt-2 text-center">
+                    <CheckoutErrorAlert message={error} />
+                    {loginHint}
+                  </div>
+                )}
               </div>
             </div>
 
             {step.id === "plan" ? (
-              <footer className="shrink-0 space-y-3 border-t border-white/10 px-6 py-4">
+              <footer className="shrink-0 space-y-3 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6">
                 <div
                   id="whatsapp_risk_row"
                   data-testid="whatsapp-risk-notice"
-                  className="flex items-start gap-2"
+                  className="flex items-start gap-2.5"
                 >
-                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center">
-                    <Checkbox
-                      id="whatsapp_risk"
-                      checked={riskAccepted}
-                      onCheckedChange={(v) => {
-                        setRiskAccepted(v === true);
-                        setFieldError("");
-                      }}
-                      aria-describedby="whatsapp_risk_text"
-                      className="h-6 w-6 border-white/30 data-[state=checked]:bg-primary data-[state=checked]:text-white"
-                    />
-                  </span>
-                  <div id="whatsapp_risk_text" className="flex min-h-11 flex-1 flex-wrap items-center text-xs font-normal leading-snug text-white/70">
+                  <Checkbox
+                    id="whatsapp_risk"
+                    checked={riskAccepted}
+                    onCheckedChange={(v) => {
+                      setRiskAccepted(v === true);
+                      setFieldError("");
+                    }}
+                    aria-describedby="whatsapp_risk_text"
+                    className="mt-0.5 h-5 w-5 shrink-0 border-white/30 data-[state=checked]:bg-primary data-[state=checked]:text-white"
+                  />
+                  <p id="whatsapp_risk_text" className="text-xs font-normal leading-relaxed text-white/70">
                     <button
                       type="button"
-                      className="min-h-11 py-2 text-left"
+                      className="text-left"
                       onClick={() => {
                         setRiskAccepted((accepted) => !accepted);
                         setFieldError("");
                       }}
                     >
-                      {WHATSAPP_RISK_CHECKBOX_BEFORE}
+                      {WHATSAPP_RISK_CHECKBOX_BEFORE.trimEnd()}
                     </button>
+                    {" "}
                     <a
                       href={WHATSAPP_RISK_TERMS_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+                      className="font-semibold text-primary hover:underline"
                     >
                       {WHATSAPP_RISK_CHECKBOX_LINK}
                     </a>
+                    {" "}
                     <button
                       type="button"
-                      className="min-h-11 py-2 text-left"
+                      className="text-left"
                       onClick={() => {
                         setRiskAccepted((accepted) => !accepted);
                         setFieldError("");
                       }}
                     >
-                      {WHATSAPP_RISK_CHECKBOX_AFTER}
+                      {WHATSAPP_RISK_CHECKBOX_AFTER.trimStart()}
                     </button>
-                  </div>
+                  </p>
                 </div>
                 {fieldError === WHATSAPP_RISK_REQUIRED_MESSAGE && (
                   <p className="text-xs text-red-400" role="alert">
@@ -642,37 +704,36 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                     Cancelamento e reembolso
                   </a>
                 </p>
-                {error && <CheckoutErrorAlert message={error} />}
-                <button
-                  type="submit"
-                  disabled={loading || !!account?.loading || onCurrentPlan}
-                  className="lp-shimmer relative w-full overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_28px_hsl(239_84%_62%/0.55),0_0_0_1px_hsl(270_80%_72%/0.95)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
-                  <span className="relative z-10">
-                    {loading
-                      ? "Preparando..."
-                      : account?.loading
-                        ? "Carregando..."
-                        : onCurrentPlan
-                          ? "Plano atual"
-                          : "Ir para pagamento"}
-                  </span>
-                </button>
+                {error && (
+                  <div>
+                    <CheckoutErrorAlert message={error} />
+                    {loginHint}
+                  </div>
+                )}
+                <div className="flex items-center gap-3">
+                  {safeIndex > 0 && <BackButton onClick={goBack} disabled={loading} />}
+                  <button
+                    type="submit"
+                    disabled={loading || !!account?.loading || onCurrentPlan}
+                    className="lp-shimmer relative min-h-12 flex-1 overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_28px_hsl(239_84%_62%/0.55),0_0_0_1px_hsl(270_80%_72%/0.95)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
+                    <span className="relative z-10">
+                      {loading
+                        ? "Preparando..."
+                        : account?.loading
+                          ? "Carregando..."
+                          : onCurrentPlan
+                            ? "Plano atual"
+                            : "Ir para pagamento"}
+                    </span>
+                  </button>
+                </div>
               </footer>
             ) : (
               <footer className="shrink-0 border-t border-white/10 px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <div className="mb-3 flex items-center gap-3">
-                  {safeIndex > 0 && (
-                    <button
-                      type="button"
-                      onClick={goBack}
-                      disabled={loading}
-                      className="min-h-12 rounded-xl border border-white/15 px-4 text-sm font-medium text-white/70 transition-all hover:border-white/30 hover:bg-white/5 hover:text-white disabled:opacity-50"
-                    >
-                      Voltar
-                    </button>
-                  )}
+                <div className="flex items-center gap-3">
+                  {safeIndex > 0 && <BackButton onClick={goBack} disabled={loading} />}
                   <button
                     type="submit"
                     data-testid="checkout-continue"
@@ -681,25 +742,6 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                   >
                     <span className="relative z-10">{loading ? "Preparando..." : "Continuar"}</span>
                   </button>
-                </div>
-                <div className="mb-2 flex items-center justify-between gap-3 text-xs text-white/55">
-                  <span>
-                    Etapa {safeIndex + 1} de {steps.length} · {step.label}
-                  </span>
-                  <span className="tabular-nums">{Math.round(progress)}%</span>
-                </div>
-                <div
-                  className="h-2 overflow-hidden rounded-full bg-white/10"
-                  role="progressbar"
-                  aria-valuemin={1}
-                  aria-valuemax={steps.length}
-                  aria-valuenow={safeIndex + 1}
-                  aria-valuetext={`Etapa ${safeIndex + 1} de ${steps.length}: ${step.label}`}
-                >
-                  <div
-                    className="checkout-progress-fill h-full rounded-full bg-gradient-to-r from-primary to-violet-400 shadow-[0_0_12px_hsl(239_84%_62%/0.65)]"
-                    style={{ width: `${progress}%` }}
-                  />
                 </div>
               </footer>
             )}
@@ -747,7 +789,12 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 </EmbeddedCheckoutProvider>
               </div>
               <div className="shrink-0 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
+                {error && (
+                  <div className="mb-2">
+                    <p className="text-sm text-destructive">{error}</p>
+                    {loginHint}
+                  </div>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -763,6 +810,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         ) : null}
       </DialogContent>
     </Dialog>
+    </TooltipProvider>
   );
 }
 
