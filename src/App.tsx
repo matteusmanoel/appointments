@@ -15,6 +15,7 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import { LoadingState } from "@/components/LoadingState";
 import { TrackingRoot } from "@/components/TrackingRoot";
 import { ConsentBanner } from "@/components/ConsentBanner";
+import { LoadingIntro } from "@/components/LoadingIntro";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Onboarding from "./pages/Onboarding";
@@ -140,6 +141,7 @@ const App = () => (
       <TooltipProvider delayDuration={0}>
         <Toaster />
         <Sonner />
+        <LoadingIntro />
         <RouterProvider router={router} />
       </TooltipProvider>
     </ThemeProvider>
