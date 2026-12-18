@@ -377,58 +377,176 @@ export function pickServiceFromCatalog(
   return services[0];
 }
 
+export type ServiceResolution = {
+  /** Exactly one catalog service (the combo counts as one). */
+  match?: CatalogService;
+  /**
+   * Two or more distinct catalog services named in the same turn ("corte e sobrancelha",
+   * "corte, barba e sobrancelha", "corte e barba" without a combo). Never collapsed to one.
+   */
+  matches?: CatalogService[];
+  ambiguous?: { simple: CatalogService; combo: CatalogService };
+};
+
+const SERVICE_STOPWORDS = new Set(["com", "sem", "para", "pra", "mais", "completo", "completa", "masculino", "feminino", "simples", "tradicional"]);
+
+/** Search tokens for a catalog name: "Pezinho/Acabamento" → ["pezinho", "acabamento"]. */
+function serviceTokens(name: string): string[] {
+  return fold(name)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !SERVICE_STOPWORDS.has(w));
+}
+
+function wordIn(t: string, word: string): boolean {
+  return new RegExp(`(^|[^a-z0-9])${escapeRe(word)}([^a-z0-9]|$)`).test(t);
+}
+
+function isComboService(s: CatalogService): boolean {
+  const n = fold(s.name);
+  return fold(s.category ?? "") === "combo" || (/\bcorte\b/.test(n) && /\bbarba\b/.test(n));
+}
+
+function dedupeServices(list: CatalogService[]): CatalogService[] {
+  const seen = new Set<string>();
+  return list.filter((s) => {
+    if (seen.has(s.id)) return false;
+    seen.add(s.id);
+    return true;
+  });
+}
+
+function toResolution(list: CatalogService[]): ServiceResolution {
+  const unique = dedupeServices(list);
+  if (unique.length >= 2) return { matches: unique };
+  if (unique.length === 1) return { match: unique[0] };
+  return {};
+}
+
+/** Corte and barba both asked for in the same turn ("corte e barba", "corte + barba", "cabelo e barba", "barba e corte"). */
+const BOTH_CORTE_BARBA_RE =
+  /\b(corte|cabelo)\s*(?:e|\+|&|com|de|mais)\s*(?:a\s+|o\s+)?barba\b|\bbarba\s*(?:e|\+|&|com|mais)\s*(?:o\s+)?(corte|cabelo)\b/;
+
+/**
+ * Resolve the catalog service(s) the client named in free text.
+ *
+ * Precedence (each step only runs when the previous did not decide):
+ *  1. Explicit exclusion of corte ("não o corte", "sem corte", "só a barba") → barba (+ other named extras).
+ *  2. Corte and barba together ("corte e barba", "corte + barba", "corte com barba", "combo")
+ *     → the combo when the catalog has one, otherwise corte AND barba (never only one of them).
+ *  3. Every other catalog service named in the turn (full name or a distinctive word) is kept:
+ *     two or more distinct services come back in `matches`, nothing is dropped.
+ *  4. A single "corte" when the catalog has simple and combo → ambiguous (asks), unless the
+ *     client said "só o corte"/"corte masculino" or wrote the exact catalog name.
+ *
+ * A short catalog name contained in the text (e.g. "Barba") never beats a combo or a list.
+ */
 export function resolveServiceFromText(
   text: string,
   services: CatalogService[],
-): { match?: CatalogService; ambiguous?: { simple: CatalogService; combo: CatalogService } } {
-  const t = fold(text);
-  if (!t || !services.length) return {};
-  const combo =
-    services.find((s) => fold(s.category ?? "") === "combo") ??
-    services.find((s) => /\bcorte\b/.test(fold(s.name)) && /\bbarba\b/.test(fold(s.name)));
+): ServiceResolution {
+  const t0 = fold(text);
+  if (!t0 || !services.length) return {};
+  const combos = services.filter(isComboService);
+  const combo = services.find((s) => fold(s.category ?? "") === "combo") ?? combos[0];
   const simple = services.find((s) => /\bcorte\b/.test(fold(s.name)) && !/\bbarba\b/.test(fold(s.name)));
   const barbaOnly = services.find((s) => /\bbarba\b/.test(fold(s.name)) && !/\bcorte\b/.test(fold(s.name)));
 
-  const named = [...services]
-    .filter((s) => fold(s.name).length >= 4 && t.includes(fold(s.name)))
-    .sort((a, b) => fold(b.name).length - fold(a.name).length)[0];
-  if (named) return { match: named };
+  // Full catalog names written verbatim ("Barba completa", "Corte + Barba"). Longest first; each
+  // matched span is blanked so "Barba completa" does not also count as a bare "barba".
+  let t = ` ${t0} `;
+  const fullNamed: CatalogService[] = [];
+  for (const s of [...services].sort((a, b) => fold(b.name).length - fold(a.name).length)) {
+    const n = fold(s.name);
+    if (n.length < 4) continue;
+    const re = new RegExp(`(^|[^a-z0-9])${escapeRe(n)}(?=[^a-z0-9]|$)`);
+    if (re.test(t)) {
+      fullNamed.push(s);
+      t = t.replace(re, "$1 ");
+    }
+  }
 
-  // Explicit negation of "corte" ("não o corte", "sem corte", "só a barba") must win
-  // over the generic ambiguous corte/combo heuristic below — the client is explicitly
-  // excluding corte, so "barba" alone (not the combo) is the intended service.
   const negatesCorte =
-    /\bnao\b[^.!?]{0,24}\bcorte\b/.test(t) ||
-    /\bsem\s+corte\b/.test(t) ||
-    /\b(so|apenas|somente)\s+(a\s+)?barba\b/.test(t);
-  if (negatesCorte && /\bbarba\b/.test(t) && barbaOnly) {
-    return { match: barbaOnly };
+    /\bnao\b[^.!?]{0,24}\bcorte\b/.test(t0) ||
+    /\bsem\s+(o\s+)?corte\b/.test(t0) ||
+    /\b(so|apenas|somente)\s+(a\s+)?barba\b/.test(t0);
+  const corteOrBarba = /\bcorte\b.{0,16}\bou\b.{0,16}\bbarba\b|\bbarba\b.{0,16}\bou\b.{0,16}\bcorte\b/.test(t0);
+  const saysCorte = /\bcorte\b/.test(t0) || (/\b(cortar?|aparar|cabelo)\b/.test(t0) && !/\bbarba\b/.test(t0));
+  const saysBarba = /\bbarba\b/.test(t0);
+  const wantsBoth =
+    !negatesCorte &&
+    !corteOrBarba &&
+    (BOTH_CORTE_BARBA_RE.test(t0) || /\bcombo\b/.test(t0) || (/\bcorte\b/.test(t0) && saysBarba));
+
+  // Other catalog services named by a distinctive word ("sobrancelha", "pezinho", "hidratação").
+  const coreIds = new Set([simple?.id, barbaOnly?.id, ...combos.map((c) => c.id)].filter(Boolean) as string[]);
+  const extras: CatalogService[] = [];
+  for (const s of services) {
+    if (coreIds.has(s.id)) continue;
+    if (fullNamed.some((f) => f.id === s.id)) {
+      extras.push(s);
+      continue;
+    }
+    if (serviceTokens(s.name).some((w) => wordIn(t, w))) extras.push(s);
+  }
+  const fullNamedCombo = fullNamed.find((s) => combos.some((c) => c.id === s.id));
+
+  // 1. Explicit exclusion of corte.
+  if (negatesCorte && saysBarba && barbaOnly) {
+    return toResolution([barbaOnly, ...extras]);
   }
 
-  if (/\bcorte\s+e\s+barba\b|\bcorte\s*\+\s*barba\b|\bcombo\b/.test(t)) {
-    return combo ? { match: combo } : {};
+  // 2. Corte + barba together.
+  if (wantsBoth) {
+    const chosenCombo = fullNamedCombo ?? combo;
+    if (chosenCombo) return toResolution([chosenCombo, ...extras]);
+    if (/\bcombo\b/.test(t0) && !simple && !barbaOnly) return toResolution(extras);
+    return toResolution([simple, barbaOnly, ...extras].filter(Boolean) as CatalogService[]);
   }
-  // Both parts of the combo, with or without "e": "corte de barba", "corte com barba".
-  if (
-    /\bcorte\b/.test(t) &&
-    /\bbarba\b/.test(t) &&
-    !/\bcorte\b.{0,16}\bou\b.{0,16}\bbarba\b/.test(t) &&
-    combo
-  ) {
-    return { match: combo };
+  if (fullNamedCombo) return toResolution([fullNamedCombo, ...extras]);
+
+  // 3./4. Corte and barba individually, plus extras.
+  const picked: CatalogService[] = [];
+  let corteAmbiguous = false;
+  if (saysCorte && simple && !negatesCorte) {
+    const explicitSimple =
+      fullNamed.some((s) => s.id === simple.id) ||
+      /\b(so|apenas|somente)\s+(o\s+)?corte\b|\bcorte\s+masculino\b/.test(t0);
+    if (combo && !explicitSimple && !corteOrBarba) corteAmbiguous = true;
+    else picked.push(simple);
   }
-  if (/\b(so|apenas|somente)\s+(o\s+)?corte\b|\bcorte\s+masculino\b/.test(t)) {
-    return simple ? { match: simple } : {};
+  if (saysBarba && barbaOnly && !corteOrBarba) picked.push(barbaOnly);
+  picked.push(...extras);
+
+  if (corteAmbiguous && simple && combo) {
+    // Corte alone is ambiguous; with other services named, keep the list and let the corte stay simple
+    // only when the client listed several things ("corte e sobrancelha").
+    if (picked.length === 0) return { ambiguous: { simple, combo } };
+    return toResolution([simple, ...picked]);
   }
-  if (/\bcorte\b/.test(t) && combo && simple) {
-    return { ambiguous: { simple, combo } };
-  }
-  // Verbal forms: "cortar", "cortar cabelo", "aparar", "cabelo" — treat as corte intent
-  const looksLikeCorte = /\b(cortar?|aparar|cabelo)\b/.test(t) && !/\bbarba\b/.test(t);
-  if (looksLikeCorte && combo && simple) return { ambiguous: { simple, combo } };
-  if (looksLikeCorte && simple) return { match: simple };
-  if (/\bbarba\b/.test(t) && !/\bcorte\b/.test(t) && barbaOnly) return { match: barbaOnly };
-  return {};
+  return toResolution(picked);
+}
+
+/** Ids and display name for the draft from a resolution (single, combo or several). */
+export function servicePatchFromResolution(
+  resolved: ServiceResolution,
+): Pick<BookingDraft, "service_ids" | "service_name" | "total_price"> | null {
+  const list = resolved.matches?.length ? resolved.matches : resolved.match ? [resolved.match] : [];
+  if (!list.length) return null;
+  const prices = list.map((s) => s.price);
+  const total = prices.every((p) => typeof p === "number" && Number.isFinite(p))
+    ? (prices as number[]).reduce((a, b) => a + b, 0)
+    : undefined;
+  return {
+    service_ids: list.map((s) => s.id),
+    service_name: list.map((s) => s.name).join(" + "),
+    ...(total !== undefined ? { total_price: total } : {}),
+  };
+}
+
+/** All service ids a resolution names (empty when none or ambiguous). */
+export function resolvedServiceIds(resolved: ServiceResolution): string[] {
+  if (resolved.matches?.length) return resolved.matches.map((s) => s.id);
+  return resolved.match ? [resolved.match.id] : [];
 }
 
 /**
@@ -438,11 +556,14 @@ export function resolveServiceFromText(
  */
 export function resolveCheckServiceIds(params: {
   namedMatchId?: string;
+  /** Several services named this turn ("corte e sobrancelha"). All of them win together. */
+  namedMatchIds?: string[];
   namedAmbiguous: boolean;
   draftServiceIds?: string[];
   upcomingServiceIds?: string[];
   argServiceIds?: string[];
 }): { serviceIds: string[] } | { ask: "ambiguous" | "missing" } {
+  if (params.namedMatchIds?.length) return { serviceIds: [...new Set(params.namedMatchIds)] };
   if (params.namedMatchId) return { serviceIds: [params.namedMatchId] };
   const carried = params.draftServiceIds?.length
     ? params.draftServiceIds
@@ -470,35 +591,7 @@ export function resolveMultipleServicesFromText(
   text: string,
   services: CatalogService[],
 ): CatalogService[] {
-  const t = fold(text);
-  if (!t || !services.length) return [];
-
-  const combo =
-    services.find((s) => fold(s.category ?? "") === "combo") ??
-    services.find((s) => /\bcorte\b/.test(fold(s.name)) && /\bbarba\b/.test(fold(s.name)));
-  const simple = services.find((s) => /\bcorte\b/.test(fold(s.name)) && !/\bbarba\b/.test(fold(s.name)));
-  const barbaOnly = services.find((s) => /\bbarba\b/.test(fold(s.name)) && !/\bcorte\b/.test(fold(s.name)));
-  const sobrancelha = services.find((s) => /\bsobrancelha\b/.test(fold(s.name)));
-
-  const mentionsCombo = /\bcorte\s+e\s+barba\b|\bcorte\s*\+\s*barba\b|\bcombo\b/.test(t);
-  const mentionsCorte = /\bcorte\b/.test(t) && !mentionsCombo;
-  const mentionsBarba = /\bbarba\b/.test(t) && !mentionsCombo;
-  const mentionsSobrancelha = /\bsobrancelha\b/.test(t);
-
-  const found: CatalogService[] = [];
-  if (mentionsCombo && combo) found.push(combo);
-  if (mentionsCorte && simple) found.push(simple);
-  if (mentionsBarba && barbaOnly) found.push(barbaOnly);
-  if (mentionsSobrancelha && sobrancelha) found.push(sobrancelha);
-
-  const seen = new Set<string>();
-  const deduped = found.filter((s) => {
-    if (seen.has(s.id)) return false;
-    seen.add(s.id);
-    return true;
-  });
-
-  return deduped.length >= 2 ? deduped : [];
+  return resolveServiceFromText(text, services).matches ?? [];
 }
 
 function escapeRe(s: string): string {

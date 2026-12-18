@@ -1,5 +1,6 @@
 import {
   adminCreateInstance,
+  downloadInboundAudio as uazapiDownloadInboundAudio,
   instanceConnect,
   instanceDisconnect,
   instanceStatus,
@@ -10,7 +11,7 @@ import {
   sendText as uazapiSendText,
   setWebhook,
 } from "../uazapi/client.js";
-import type { InstanceStatusResult } from "../uazapi/client.js";
+import type { InstanceStatusResult, UazapiDownloadedMedia } from "../uazapi/client.js";
 import { encrypt } from "../encryption.js";
 import { pool } from "../../db.js";
 import { config } from "../../config.js";
@@ -96,6 +97,11 @@ export class UazapiSession implements WhatsAppSession {
   async sendText(to: string, text: string): Promise<SendResult> {
     const sent = await uazapiSendText({ token: this.token, number: to, text });
     return { providerMessageId: extractMessageId(sent) };
+  }
+
+  /** Áudio recebido (POST /message/download). O token fica dentro da sessão. */
+  async downloadInboundAudio(messageIds: string[]): Promise<UazapiDownloadedMedia> {
+    return uazapiDownloadInboundAudio({ token: this.token, messageIds });
   }
 
   async sendLocation(to: string, params: SendLocationParams): Promise<SendResult> {
