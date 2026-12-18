@@ -322,14 +322,11 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
   }
   const email = parsed.data.email.trim().toLowerCase();
   const requested: OtpChannel = parsed.data.channel ?? "whatsapp";
-  // Resposta anti-enumeração: mesmo shape para conta existente ou não. Para desconhecidas,
-  // devolvemos um destino mascarado plausível no mesmo formato, indistinguível do caso real.
+  // Máscara pública idêntica para conta existente ou não (anti-enumeração): nunca revela
+  // dígitos reais do telefone; o e-mail é sempre derivado do valor submetido (minúsculo).
+  const publicMask = (ch: OtpChannel): string => (ch === "whatsapp" ? "+55 ••• ••••" : maskEmail(email));
   const fakeChannel: OtpChannel = requested === "whatsapp" && isWhatsappOtpConfigured() ? "whatsapp" : "email";
-  const neutral = {
-    sent: true as const,
-    channel: fakeChannel,
-    destination_mask: fakeChannel === "whatsapp" ? "+55 ••• ••••" : maskEmail(parsed.data.email.trim()),
-  };
+  const neutral = { sent: true as const, channel: fakeChannel, destination_mask: publicMask(fakeChannel) };
   try {
     const r = await pool.query<{ id: string; phone: string | null; email: string }>(
       `SELECT p.id, p.email, b.phone
@@ -406,7 +403,7 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
       }
     }
 
-    res.status(200).json({ sent: true, channel: usedChannel, destination_mask: destinationMask });
+    res.status(200).json({ sent: true, channel: usedChannel, destination_mask: publicMask(usedChannel) });
   } catch (err) {
     console.error("[auth/otp/request] error:", err);
     res.status(200).json(neutral);
