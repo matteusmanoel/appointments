@@ -212,7 +212,7 @@ function ApiKeysTab() {
                   <EmptyState
                     icon={<Key className="h-12 w-12" strokeWidth={1.5} />}
                     title="Nenhuma chave de API"
-                    description="Crie uma chave para usar no n8n ou outras integrações."
+                    description="Crie uma chave para o n8n."
                     action={
                       <Button onClick={() => setCreateOpen(true)} size="sm">
                         <Plus className="h-4 w-4 mr-2" />

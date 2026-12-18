@@ -268,7 +268,7 @@ export default function Clientes() {
         <div className="mb-8 hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
           <div className="page-header mb-0">
             <h1 className="page-title">Clientes</h1>
-            <p className="page-subtitle">Histórico e relacionamento com clientes</p>
+            <p className="page-subtitle">Histórico e fidelidade</p>
           </div>
           <Button className="btn-accent w-full md:w-fit" onClick={openCreate} aria-label="Adicionar cliente">
             <Plus className="w-4 h-4 mr-2" />
@@ -502,7 +502,7 @@ export default function Clientes() {
           <EmptyState
             icon={<User className="h-12 w-12" strokeWidth={1.5} />}
             title="Nenhum cliente encontrado"
-            description="Cadastre clientes para agendar atendimentos e acumular pontos de fidelidade."
+            description="Cadastre para agendar e fidelizar."
             action={
               <Button onClick={openCreate} className="mt-2">
                 <Plus className="h-4 w-4 mr-2" />
