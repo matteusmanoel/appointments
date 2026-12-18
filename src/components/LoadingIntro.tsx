@@ -1,23 +1,59 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { INTRO_SEEN_KEY, markIntroSeen, shouldShowIntro } from "@/lib/first-access-splash";
+import {
+  INTRO_SEEN_KEY,
+  markIntroSeen,
+  prefersReducedMotion,
+  shouldShowIntro,
+} from "@/lib/first-access-splash";
+
+type LoadingIntroProps = {
+  /**
+   * Modo controlado (replay): quando definido, ignora a regra de primeiro acesso e
+   * exibe o vídeo enquanto `open` for true. Sem a prop, roda só no primeiro acesso.
+   */
+  open?: boolean;
+  /** Chamado ao terminar o vídeo, ao clicar em "Pular" ou no timeout de segurança. */
+  onDone?: () => void;
+};
 
 /**
- * Splash de marca no primeiro acesso: vídeo leve (dark + violeta/dourado), vertical,
+ * Splash de marca: vídeo leve (dark + violeta/dourado), vertical,
  * autoPlay muted playsInline. Botão "Pular", dismiss automático ao terminar e
  * fallback gracioso (gradiente CSS + logo) se o vídeo falhar ou em prefers-reduced-motion.
  */
-export function LoadingIntro() {
-  const [show, setShow] = useState<boolean>(() => shouldShowIntro());
+export function LoadingIntro({ open, onDone }: LoadingIntroProps = {}) {
+  const controlled = open !== undefined;
+  const [show, setShow] = useState<boolean>(() => (controlled ? !!open : shouldShowIntro()));
   const [leaving, setLeaving] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(() => controlled && prefersReducedMotion());
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const dismissedRef = useRef(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  // Replay: reabre sempre que o pai liga `open`.
+  useEffect(() => {
+    if (!controlled) return;
+    if (open) {
+      dismissedRef.current = false;
+      setLeaving(false);
+      setShow(true);
+    } else {
+      setShow(false);
+    }
+  }, [controlled, open]);
 
   const dismiss = useCallback(() => {
-    markIntroSeen();
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    if (!controlled) markIntroSeen();
     setLeaving(true);
     // Deixa a transição de opacidade terminar antes de desmontar.
-    window.setTimeout(() => setShow(false), 420);
-  }, []);
+    window.setTimeout(() => {
+      setShow(false);
+      onDoneRef.current?.();
+    }, 420);
+  }, [controlled]);
 
   // Segurança: nunca prender o usuário no splash (vídeo travado, autoplay negado etc.).
   useEffect(() => {
@@ -90,7 +126,7 @@ export function LoadingIntro() {
       <button
         type="button"
         onClick={dismiss}
-        className="absolute right-4 top-4 rounded-full border border-white/20 bg-black/40 px-4 py-1.5 text-sm font-medium text-white/80 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white"
+        className="absolute right-4 top-4 min-h-11 rounded-full border border-white/20 bg-black/40 px-4 py-1.5 text-sm font-medium text-white/80 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white"
         style={{ top: "max(1rem, env(safe-area-inset-top))" }}
       >
         Pular

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const m = vi.hoisted(() => ({
   profile: { id: "p", email: "a@b.c", barbershop_id: "b1", role: "admin", billing_plan: "essential" } as Record<string, unknown>,
@@ -34,12 +34,15 @@ vi.mock("@/lib/onboarding-flow", async () => {
 
 import { OnboardingFlow } from "./OnboardingFlow";
 
-function renderFlow() {
+function renderFlow(onFinish = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <OnboardingFlow onFinish={vi.fn()} />
+      <MemoryRouter initialEntries={["/app/dashboard"]}>
+        <Routes>
+          <Route path="/app/dashboard" element={<OnboardingFlow onFinish={onFinish} />} />
+          <Route path="/app/inteligencia" element={<div>tela-inteligencia</div>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -61,6 +64,7 @@ async function goThroughToHoursEnd() {
 describe("OnboardingFlow", () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     sessionStorage.clear();
     m.shopGet.mockReset().mockResolvedValue({ id: "b1", name: "X", phone: "5545999999999" });
     m.barbersList.mockReset().mockResolvedValue([{ id: "1", name: "João", status: "active", commission_percentage: 0 }]);
@@ -99,5 +103,63 @@ describe("OnboardingFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: /Copiar código e abrir WhatsApp/ }));
     await waitFor(() => expect(m.copyAndOpen).toHaveBeenCalledWith("ABCD1234"));
     expect(await screen.findByText("Código copiado!")).toBeInTheDocument();
+  });
+
+  it("WhatsApp é obrigatório: sem número válido não avança e não há opção de pular", async () => {
+    m.shopGet.mockResolvedValue({ id: "b1", name: "X" });
+    renderFlow();
+    fireEvent.click(screen.getByText("Configurar passo a passo"));
+    const input = await screen.findByLabelText("WhatsApp da barbearia");
+    expect(input).toBeRequired();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
+    fireEvent.change(input, { target: { value: "4599" } });
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
+    expect(screen.queryByText(/pular|depois/i)).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "45999999999" } });
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
+  });
+
+  it("Pro: pareamento não tem 'Concluir depois' e o Concluir fica bloqueado até conectar", async () => {
+    m.profile.billing_plan = "pro";
+    renderFlow();
+    await goThroughToHoursEnd();
+    await next();
+    await screen.findByText("Conecte o WhatsApp");
+    expect(screen.queryByText("Concluir depois")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Opcional/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Concluir" })).toBeDisabled();
+  });
+
+  it("Pro: ao conectar, reexibe o vídeo, mostra a tela de sucesso e leva à Inteligência", async () => {
+    m.profile.billing_plan = "pro";
+    const onFinish = vi.fn();
+    renderFlow(onFinish);
+    await goThroughToHoursEnd();
+    await next();
+    await screen.findByText("Conecte o WhatsApp");
+    m.status.mockResolvedValue({ status: "connected", connected: true });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar código" }));
+    await screen.findByTestId("pairing-code");
+    // Polling de 3s do status do pareamento.
+    const intro = await screen.findByTestId("loading-intro", {}, { timeout: 4500 });
+    expect(intro).toBeInTheDocument();
+    expect(localStorage.getItem("navalhia_intro_seen")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pular" }));
+    expect(await screen.findByTestId("whatsapp-connected-success")).toBeInTheDocument();
+    expect(screen.getByText("WhatsApp conectado!")).toBeInTheDocument();
+    expect(localStorage.getItem("navalhia_onboarding_done:b1")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Ir para Inteligência" }));
+    expect(await screen.findByText("tela-inteligencia")).toBeInTheDocument();
+    expect(onFinish).toHaveBeenCalled();
+  }, 10000);
+
+  it("horários: grade de 7 dias e campos Abre/Fecha lado a lado sem vazar", async () => {
+    renderFlow();
+    await goThroughToHoursEnd();
+    const group = screen.getByRole("group", { name: "Dias de funcionamento" });
+    expect(group.className).toContain("grid-cols-7");
+    const times = document.querySelectorAll('input[type="time"]');
+    expect(times).toHaveLength(2);
+    times.forEach((t) => expect(t.className).toMatch(/min-w-0/));
   });
 });

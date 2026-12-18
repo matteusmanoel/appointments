@@ -225,3 +225,14 @@ describe("CheckoutModal: aceite do aviso do WhatsApp antes de pagar", () => {
     expect(box.getAttribute("aria-checked")).toBe("true");
   });
 });
+
+describe("CheckoutModal: botão de fechar", () => {
+  it("exibe um único botão Fechar que chama onOpenChange(false)", () => {
+    const onOpenChange = vi.fn();
+    render(<CheckoutModal open onOpenChange={onOpenChange} />);
+    const buttons = screen.getAllByRole("button", { name: "Fechar" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});

@@ -277,7 +277,7 @@ export function SidebarContent({
 
         <nav
           className={cn(
-            "flex-1 overflow-y-auto scrollbar-thin space-y-1",
+            "flex-1 overflow-y-auto overscroll-contain scrollbar-thin space-y-1",
             isIconOnly ? "px-2 py-4" : "px-3 py-4",
           )}
         >

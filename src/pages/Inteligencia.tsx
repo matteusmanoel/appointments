@@ -341,6 +341,9 @@ function buildActivityLabel(e: ActivityEvent): string {
   }
 }
 
+const TAB_TRIGGER_CLS =
+  "min-h-10 min-w-0 truncate whitespace-nowrap px-1.5 py-2 text-xs sm:min-h-9 sm:px-3 sm:text-sm data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm";
+
 function activityBadge(e: ActivityEvent): { label: string; className: string } | null {
   if (e.type === "reminder_sent") {
     if (e.summary === "reminder_2h") {
@@ -449,8 +452,8 @@ function FeedAtividade() {
   return (
     <>
     <Card className="flex h-full w-full flex-col overflow-hidden">
-      <CardHeader className="pb-3 shrink-0 border-b">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+      <CardHeader className="shrink-0 border-b p-4 sm:p-6 sm:pb-3">
+        <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Activity className="w-4 h-4 text-purple-500" />
           Feed de Atividade
         </CardTitle>
@@ -497,44 +500,49 @@ function FeedAtividade() {
                     photoUrl={e.client_photo_url}
                     onClick={() => setPhoto(e)}
                   />
-                  <div className="flex-1 min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm truncate">{displayName}</span>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 truncate font-medium text-sm">{displayName}</span>
                       {isNew && (
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                        <Badge variant="secondary" className="shrink-0 text-[10px] px-1.5 py-0 leading-5">
                           NOVO
                         </Badge>
                       )}
-                      {e.client_phone && (
-                        <span className="text-xs text-muted-foreground">
-                          {fmtPhone(e.client_phone)}
-                        </span>
-                      )}
+                      <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                        {relTime(e.created_at)}
+                      </span>
                     </div>
-                    <p className="text-sm">{story}</p>
+                    {e.client_phone && (
+                      <p className="text-xs text-muted-foreground">{fmtPhone(e.client_phone)}</p>
+                    )}
+                    <p className="text-sm text-muted-foreground line-clamp-2 break-words">{story}</p>
                     {e.barber_name && (
                       <p className="text-xs text-muted-foreground truncate">com {e.barber_name}</p>
                     )}
                     {e.last_client_message && (
-                      <p className="text-xs text-muted-foreground italic line-clamp-2">
+                      <p className="text-xs text-muted-foreground italic line-clamp-2 break-words">
                         Cliente: “{e.last_client_message}”
                       </p>
                     )}
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    {badge ? (
-                      <span className={cn("text-xs font-medium px-2 py-0.5 rounded-full", badge.className)}>
-                        {badge.label}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {badge ? (
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0 text-[10px] font-medium leading-5",
+                            badge.className,
+                          )}
+                        >
+                          {badge.label}
+                        </span>
+                      ) : (
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 leading-5">
+                          {EVENT_LABELS[e.type] ?? e.type}
+                        </Badge>
+                      )}
+                      <span className="rounded bg-muted px-1.5 py-0 text-[10px] font-medium leading-5 text-muted-foreground">
+                        {actorLabel}
                       </span>
-                    ) : (
-                      <Badge variant="secondary" className="text-xs">
-                        {EVENT_LABELS[e.type] ?? e.type}
-                      </Badge>
-                    )}
-                    <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
-                      {actorLabel}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{relTime(e.created_at)}</span>
+                    </div>
                   </div>
                 </li>
               );
@@ -766,16 +774,16 @@ function ProximosAtendimentos() {
   return (
     <Card className="flex h-full flex-col overflow-hidden">
       <Tabs defaultValue="proximos" className="flex h-full min-h-0 flex-col">
-      <CardHeader className="shrink-0 space-y-3 border-b pb-3">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+      <CardHeader className="shrink-0 space-y-3 border-b p-4 sm:p-6 sm:pb-3">
+        <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Calendar className="w-4 h-4 text-indigo-500" />
           Próximos Atendimentos
           <span className="ml-auto text-xs text-muted-foreground font-normal">48h</span>
         </CardTitle>
-        <TabsList className="grid h-9 w-full grid-cols-3">
-          <TabsTrigger value="proximos" className="text-xs">Próximos</TabsTrigger>
-          <TabsTrigger value="fila" className="text-xs">Fila de espera</TabsTrigger>
-          <TabsTrigger value="reativacao" className="text-xs">Reativação</TabsTrigger>
+        <TabsList className="grid h-auto w-full grid-cols-3 gap-1 p-1">
+          <TabsTrigger value="proximos" className={TAB_TRIGGER_CLS}>Próximos</TabsTrigger>
+          <TabsTrigger value="fila" className={TAB_TRIGGER_CLS}>Fila de espera</TabsTrigger>
+          <TabsTrigger value="reativacao" className={TAB_TRIGGER_CLS}>Reativação</TabsTrigger>
         </TabsList>
       </CardHeader>
       <CardContent className="p-0 flex-1 min-h-0">
@@ -814,7 +822,7 @@ function ProximosAtendimentos() {
                     <li key={a.id}>
                       <button
                         type="button"
-                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/40 transition-colors"
+                        className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/40 transition-colors"
                         onClick={() =>
                           navigate(
                             `/app/agendamentos?view=grade&grade_view=day&date=${day}`,
@@ -836,7 +844,7 @@ function ProximosAtendimentos() {
                       {statusInfo && (
                         <span
                           className={cn(
-                            "text-xs font-medium px-2 py-0.5 rounded-full shrink-0",
+                            "text-[10px] font-medium px-1.5 leading-5 rounded-full shrink-0",
                             statusInfo.cls,
                           )}
                         >
@@ -928,8 +936,8 @@ function LembretesPendentes() {
   return (
     <>
     <Card className="flex h-full flex-col overflow-hidden">
-      <CardHeader className="pb-3 shrink-0 border-b">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+      <CardHeader className="shrink-0 border-b p-4 sm:p-6 sm:pb-3">
+        <CardTitle className="text-base font-semibold flex items-center gap-2">
           <CalendarClock className="w-4 h-4 text-orange-500" />
           Lembretes Pendentes
         </CardTitle>
@@ -1142,7 +1150,7 @@ export default function Inteligencia() {
   const showReadonly = !nativeAiUiEnabled || (!statusLoading && !connected);
 
   return (
-    <div className="relative mx-auto flex h-[calc(100dvh-5.5rem)] max-w-7xl flex-col gap-4 overflow-hidden md:h-[calc(100dvh-4rem)]">
+    <div className="relative mx-auto flex min-w-0 max-w-7xl flex-col gap-4 md:h-[calc(100dvh-4rem)] md:overflow-hidden">
       <div
         className="pointer-events-none fixed inset-x-0 top-14 z-40 h-px overflow-hidden md:top-0 md:left-[calc(var(--sidebar-width)+var(--sidebar-gap))]"
         aria-hidden
@@ -1185,11 +1193,11 @@ export default function Inteligencia() {
       {showReadonly ? (
         <UpgradeCard />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
-          <div className="flex min-h-0 flex-[1.25]">
+        <div className="flex min-w-0 flex-col gap-4 md:min-h-0 md:flex-1">
+          <div className="flex max-h-[32rem] min-h-[16rem] min-w-0 md:max-h-none md:min-h-0 md:flex-[1.25]">
             <FeedAtividade />
           </div>
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-4 [&>*]:max-h-[32rem] md:min-h-0 md:flex-1 md:grid-cols-3 md:[&>*]:max-h-none">
             <ProximosAtendimentos />
             <LembretesPendentes />
             <CentralDoDia />

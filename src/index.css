@@ -150,9 +150,35 @@
     @apply border-border;
   }
 
+  :root {
+    /* Altura da MobileBottomNav (sem safe-area). FAB e paddings derivam daqui. */
+    --mobile-bottom-nav-h: 3.5rem;
+  }
+
+  html {
+    /* Sem "pull" elástico do documento inteiro: comportamento de app nativo. */
+    overscroll-behavior-y: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-family: "Montserrat", system-ui, -apple-system, sans-serif;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Toques rápidos sem atraso/zoom por duplo toque em controles. */
+  a,
+  button,
+  [role="button"],
+  [role="tab"],
+  label,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
   }
 
   h1,
