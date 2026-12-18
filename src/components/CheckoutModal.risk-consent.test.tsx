@@ -186,6 +186,17 @@ describe("CheckoutModal: aceite do aviso do WhatsApp antes de pagar", () => {
     );
   });
 
+  it("no passo de planos o título fica visível (não sr-only) e o selo do Profissional é Recomendado", () => {
+    render(<CheckoutModal open onOpenChange={() => {}} />);
+    fillAndReachPlan();
+    const header = screen.getByTestId("checkout-step-header");
+    expect(header.className).not.toMatch(/sr-only/);
+    expect(header.className).toContain("max-md:pr-12");
+    expect(screen.getByRole("heading", { name: "Selecione o plano." })).toBeTruthy();
+    expect(screen.getByText("Recomendado")).toBeTruthy();
+    expect(screen.queryByText("Mais escolhido")).toBeNull();
+  });
+
   it("Continuar fica no rodapé, sem a classe que escondia o botão no celular", () => {
     render(<CheckoutModal open onOpenChange={() => {}} />);
     const button = screen.getByTestId("checkout-continue");

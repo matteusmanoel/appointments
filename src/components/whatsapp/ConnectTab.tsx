@@ -259,7 +259,7 @@ export function ConnectTab({
                 onCheckedChange={(c) => setAcceptedPolicy(!!c)}
               />
               <Label htmlFor="accept-policy" className="text-sm font-normal cursor-pointer leading-tight">
-                Li e concordo que a conexão é por QR, sujeita às políticas do WhatsApp, e que posso haver restrições no uso do número.
+                Li e concordo que a conexão é por QR, sujeita às políticas do WhatsApp, e que pode haver restrições no uso do número.
               </Label>
             </div>
             <div className="flex items-start gap-3">

@@ -3,6 +3,14 @@ import { Toaster as Sonner, toast } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
+/**
+ * No mobile (≤ 600px, regra do Sonner) o toast sobe acima da bottombar (/app) e da barra de CTA (LP),
+ * respeitando a safe-area. No desktop mantém o offset padrão.
+ */
+export const MOBILE_TOAST_OFFSET = {
+  bottom: "calc(var(--mobile-bottom-nav-h) + env(safe-area-inset-bottom) + 0.75rem)",
+} as const;
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
 
@@ -10,6 +18,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      mobileOffset={MOBILE_TOAST_OFFSET}
       toastOptions={{
         classNames: {
           toast:

@@ -50,6 +50,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
 import { MobileCreateButton } from "@/components/layout/MobileCreateButton";
+import { formatBRL } from "@/lib/format";
 const categoryColors: Record<string, string> = {
   corte: "bg-primary/10 text-primary border-primary/20",
   combo: "bg-accent/10 text-accent border-accent/20",
@@ -388,7 +389,7 @@ export default function Servicos() {
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <DollarSign className="w-3.5 h-3.5 text-success" />
-                    R$ {Number(service.price).toFixed(2)}
+                    {formatBRL(service.price)}
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
@@ -508,7 +509,7 @@ export default function Servicos() {
                           <div className="flex items-center justify-end gap-1">
                             <DollarSign className="w-3.5 h-3.5 text-success" />
                             <span className="font-medium text-foreground">
-                              R$ {Number(service.price).toFixed(2)}
+                              {formatBRL(service.price)}
                             </span>
                           </div>
                         </td>
@@ -690,7 +691,7 @@ export default function Servicos() {
                     Categoria
                     <FieldInfo label="Sobre a categoria" text={SERVICE_CATEGORY_HELP} />
                   </FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Categoria" />

@@ -82,6 +82,7 @@ import { AccountCheckoutModal } from "@/components/CheckoutModal";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { DatePicker } from "@/components/ui/date-picker";
+import { formatBRL } from "@/lib/format";
 const settingsSections = [
   {
     id: "business",
@@ -211,7 +212,7 @@ function PaymentsCommissionsModal({
                 <li key={c.barber_id} className="flex justify-between text-sm">
                   <span>{c.barber_name}</span>
                   <span className="font-medium">
-                    R$ {c.total_commission.toFixed(2)}
+                    {formatBRL(c.total_commission)}
                   </span>
                 </li>
               ))}
@@ -1626,7 +1627,7 @@ export default function Configuracoes() {
                 <FormItem>
                   <FormLabel>Status</FormLabel>
                   <Select
-                    value={field.value}
+                    value={field.value ?? ""}
                     onValueChange={(v) =>
                       field.onChange(v as "closed" | "open_partial")
                     }

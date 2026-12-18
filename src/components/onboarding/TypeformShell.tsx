@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowLeft, Bot } from "lucide-react";
+import { ArrowLeft, Bot, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { handleFocusScroll, useVisualViewport } from "@/hooks/use-visual-viewport";
@@ -20,6 +20,8 @@ type TypeformShellProps = {
   secondary?: { label: string; onClick: () => void };
   /** Esconde o rodapé padrão (ex.: tela de introdução com botões próprios). */
   hideFooter?: boolean;
+  /** Mostra um X no topo para sair do fluxo (ex.: etapa de conexão do WhatsApp). */
+  onClose?: { label: string; onClick: () => void };
 };
 
 export function TypeformShell({
@@ -36,6 +38,7 @@ export function TypeformShell({
   onAi,
   secondary,
   hideFooter,
+  onClose,
 }: TypeformShellProps) {
   const pct = Math.max(0, Math.min(1, progress)) * 100;
   const vv = useVisualViewport();
@@ -65,12 +68,26 @@ export function TypeformShell({
       </div>
       <header className="flex shrink-0 items-center justify-between px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <img src="/logo-v5.png" alt="NavalhIA" className="h-7 w-7 object-contain" />
-        {onAi && (
-          <Button type="button" variant="ghost" size="sm" onClick={onAi} className="min-h-10 gap-1.5 text-muted-foreground">
-            <Bot className="h-4 w-4" />
-            Falar com uma IA
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {onAi && (
+            <Button type="button" variant="ghost" size="sm" onClick={onAi} className="min-h-10 gap-1.5 text-muted-foreground">
+              <Bot className="h-4 w-4" />
+              Falar com uma IA
+            </Button>
+          )}
+          {onClose && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose.onClick}
+              aria-label={onClose.label}
+              className="min-h-10 min-w-10 text-muted-foreground"
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </Button>
+          )}
+        </div>
       </header>
       <main
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 [-webkit-overflow-scrolling:touch]"

@@ -16,8 +16,9 @@ const CHOICE_BUTTON_CLASS =
 
 /**
  * Banner mínimo e acessível de consentimento (LGPD) para pixels de marketing.
- * Só aparece quando há ID de pixel no build e o visitante ainda não escolheu
- * (ou pediu para mudar pelo link «Cookies» do rodapé).
+ * Abre sozinho só quando há ID de pixel no build e o visitante ainda não escolheu.
+ * Pelo link «Cookies» do rodapé abre SEMPRE: com pixels, para mudar a escolha;
+ * sem pixels no build, mostra que nenhum cookie de marketing é usado (o clique nunca fica sem resposta).
  * Se o texto abaixo mudar, mude também CONSENT_NOTICE_VERSION em `tracking.ts`.
  */
 export function ConsentBanner() {
@@ -29,12 +30,47 @@ export function ConsentBanner() {
   useEffect(() => {
     setAvailable(hasPixelIds());
     setOpen(hasPixelIds() && getConsentChoice() === null);
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      setAvailable(hasPixelIds());
+      setOpen(true);
+    };
     window.addEventListener(CONSENT_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(CONSENT_OPEN_EVENT, onOpen);
   }, []);
 
-  if (!available || !open) return null;
+  if (!open) return null;
+
+  if (!available) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        className="fixed inset-x-0 bottom-0 z-[80] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none"
+      >
+        <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
+          <h2 id={titleId} className="text-sm font-semibold text-white">
+            Preferências de cookies
+          </h2>
+          <p id={descId} className="mt-2 text-sm text-white/70 leading-relaxed">
+            No momento não usamos cookies nem identificadores de marketing (Meta ou TikTok) neste site. Usamos apenas o
+            armazenamento essencial para o funcionamento, como manter você conectado e lembrar suas preferências.
+            Detalhes na{" "}
+            <Link to={PRIVACY_POLICY_PATH} className="underline underline-offset-4 hover:text-white">
+              Política de Privacidade
+            </Link>
+            .
+          </p>
+          <div className="mt-4 flex justify-end">
+            <button type="button" onClick={() => setOpen(false)} className={CHOICE_BUTTON_CLASS}>
+              Entendi
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const choose = (choice: "granted" | "denied") => {
     const { reloadRecommended } = setConsent(choice);
@@ -54,7 +90,7 @@ export function ConsentBanner() {
       aria-modal="false"
       aria-labelledby={titleId}
       aria-describedby={descId}
-      className="fixed inset-x-0 bottom-0 z-[80] p-4 pointer-events-none"
+      className="fixed inset-x-0 bottom-0 z-[80] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none"
     >
       <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
         <h2 id={titleId} className="text-sm font-semibold text-white">

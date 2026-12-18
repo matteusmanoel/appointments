@@ -7,11 +7,20 @@ describe("InstallPrompt", () => {
     localStorage.clear();
   });
 
-  it("no iPhone mostra os dois passos e some ao dispensar", () => {
+  it("no iPhone mostra os passos em uma linha compacta e some ao dispensar", () => {
     render(<InstallPrompt force variant="ios" />);
-    expect(screen.getByText("1. Toque em Compartilhar")).toBeTruthy();
-    expect(screen.getByText("2. Toque em Adicionar à Tela de Início")).toBeTruthy();
+    expect(screen.getByText("Compartilhar")).toBeTruthy();
+    expect(screen.getByText("Adicionar à Tela de Início")).toBeTruthy();
+    expect(screen.getByTestId("pwa-install-prompt").className).toContain("py-2");
     fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
+    expect(screen.queryByTestId("pwa-install-prompt")).toBeNull();
+  });
+
+  it("dispensar persiste: remontar não mostra o banner de novo", () => {
+    const { unmount } = render(<InstallPrompt force variant="android" />);
+    fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
+    unmount();
+    render(<InstallPrompt force variant="android" />);
     expect(screen.queryByTestId("pwa-install-prompt")).toBeNull();
   });
 

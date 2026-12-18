@@ -1,4 +1,4 @@
-import { ThemeProvider } from "next-themes";
+import { AppThemeProvider } from "@/components/shared/AppThemeProvider";
 import { RouteError } from "@/components/RouteError";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { shouldRetryQuery } from "@/lib/query-retry";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import { createBrowserRouter, RouterProvider, Outlet, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -137,17 +137,24 @@ const router = createBrowserRouter(
   }
 );
 
-const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <ThemeProvider attribute="class" defaultTheme="system" storageKey="navalhia-theme" enableSystem disableTransitionOnChange>
-      <TooltipProvider delayDuration={0}>
-        <Toaster />
-        <Sonner />
-        <LoadingIntro />
-        <RouterProvider router={router} />
-      </TooltipProvider>
-    </ThemeProvider>
-  </QueryClientProvider>
-);
+const subscribeToRouter = (onChange: () => void) => router.subscribe(onChange);
+const getRouterPathname = () => router.state.location.pathname;
+
+const App = () => {
+  // Pathname vindo do router (o ThemeProvider fica fora dele) para forçar dark nas rotas públicas.
+  const pathname = useSyncExternalStore(subscribeToRouter, getRouterPathname, getRouterPathname);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AppThemeProvider pathname={pathname}>
+        <TooltipProvider delayDuration={0}>
+          <Toaster />
+          <Sonner />
+          <LoadingIntro />
+          <RouterProvider router={router} />
+        </TooltipProvider>
+      </AppThemeProvider>
+    </QueryClientProvider>
+  );
+};
 
 export default App;
