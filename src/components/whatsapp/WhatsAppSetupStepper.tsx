@@ -1433,7 +1433,7 @@ export function WhatsAppSetupStepper({
                     <FormItem>
                       <FormLabel>Status</FormLabel>
                       <Select
-                        value={field.value}
+                        value={field.value ?? ""}
                         onValueChange={(v) =>
                           field.onChange(v as "closed" | "open_partial")
                         }

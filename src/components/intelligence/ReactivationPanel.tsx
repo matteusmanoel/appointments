@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/EmptyState";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
+import { formatPhone } from "@/lib/format";
 
 const PRESETS = [15, 30, 45, 60] as const;
 
@@ -181,7 +182,7 @@ export function ReactivationPanel() {
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{row.name || "Sem nome"}</p>
-                  <p className="truncate text-xs text-muted-foreground">{row.phone}</p>
+                  <p className="truncate text-xs text-muted-foreground">{formatPhone(row.phone)}</p>
                 </div>
                 <span className="max-w-[11rem] text-right text-xs text-muted-foreground">{reasonLabel(row)}</span>
               </li>
@@ -202,7 +203,7 @@ export function ReactivationPanel() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{row.name || "Sem nome"}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {row.phone ? `${row.phone} · ` : ""}
+                  {row.phone ? `${formatPhone(row.phone)} · ` : ""}
                   sai {whenLabel(row.run_after)}
                 </p>
               </div>

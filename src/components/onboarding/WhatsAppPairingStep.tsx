@@ -3,7 +3,7 @@ import { Check, Copy, Link2, Loader2, Settings, Smartphone } from "lucide-react"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { whatsappApi } from "@/lib/api";
-import { formatPhoneAsTyped } from "@/lib/input-masks";
+import { formatPhoneAsTyped, formatPhoneDisplay } from "@/lib/input-masks";
 import { copyAndOpenWhatsApp, normalizeBrazilWhatsApp } from "@/lib/onboarding-flow";
 
 type Props = {
@@ -20,7 +20,7 @@ const GUIDE = [
 ];
 
 export function WhatsAppPairingStep({ initialPhone, onConnected, onStateChange }: Props) {
-  const [phone, setPhone] = useState(initialPhone);
+  const [phone, setPhone] = useState(() => formatPhoneDisplay(initialPhone));
   const [code, setCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -39,6 +39,40 @@ describe("ConsentBanner", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("sem ID de pixel, o atalho Cookies do rodapé abre as preferências visivelmente", () => {
+    setTrackingConfigForTests({ metaPixelId: "", tiktokPixelId: "" });
+    render(
+      <MemoryRouter>
+        <SiteFooter />
+        <ConsentBanner />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cookies" }));
+    const dialog = screen.getByRole("dialog", { name: "Preferências de cookies" });
+    expect(dialog.textContent).toContain("não usamos cookies");
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("com ID de pixel e escolha feita, o atalho Cookies do rodapé reabre o banner de escolha", () => {
+    setTrackingConfigForTests({ metaPixelId: "META123", tiktokPixelId: "" });
+    localStorage.setItem(
+      CONSENT_STORAGE_KEY,
+      JSON.stringify({ v: 1, notice_version: CONSENT_NOTICE_VERSION, choice: "denied", at: new Date().toISOString() }),
+    );
+    render(
+      <MemoryRouter>
+        <SiteFooter />
+        <ConsentBanner />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cookies" }));
+    expect(screen.getByRole("dialog", { name: "Cookies e dados de marketing" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Aceitar" })).toBeTruthy();
+  });
+
   it("cita Meta, TikTok, Stripe, atribuição, transferência internacional e linka a política", () => {
     setTrackingConfigForTests({ metaPixelId: "META123", tiktokPixelId: "" });
     renderBanner();

@@ -43,6 +43,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
+import { formatBRL } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 const COLUMN_IDS = [
   "data",
@@ -141,10 +143,10 @@ function getCellValue(apt: AppointmentListItem, colId: (typeof COLUMN_IDS)[numbe
     case "status":
       return STATUS_LABELS[apt.status] ?? apt.status ?? "—";
     case "valor":
-      return `R$ ${Number(apt.price).toFixed(2)}`;
+      return formatBRL(apt.price);
     case "comissao":
       return apt.commission_amount != null
-        ? `R$ ${Number(apt.commission_amount).toFixed(2)}`
+        ? formatBRL(apt.commission_amount)
         : "—";
     default:
       return "—";
@@ -368,7 +370,38 @@ export default function Relatorios() {
           />
         </div>
       ) : (
-        <div className="stat-card overflow-hidden p-0">
+        <>
+        {/* Mobile (< md): cards legíveis em vez da tabela espremida. */}
+        <ul className="space-y-3 md:hidden" data-testid="relatorios-cards" aria-label="Agendamentos do período">
+          {appointments.map((apt) => {
+            const details = visibleColumns.filter((id) => id !== "cliente" && id !== "valor");
+            return (
+              <li key={apt.id} className="stat-card space-y-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 break-words font-semibold text-foreground">
+                    {visibleColumns.includes("cliente") ? getCellValue(apt, "cliente") : getCellValue(apt, "data")}
+                  </p>
+                  {visibleColumns.includes("valor") && (
+                    <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                      {getCellValue(apt, "valor")}
+                    </span>
+                  )}
+                </div>
+                {details.length > 0 && (
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                    {details.map((id) => (
+                      <div key={id} className={cn("min-w-0", id === "servicos" && "col-span-2")}>
+                        <dt className="text-xs text-muted-foreground">{COLUMN_LABELS[id]}</dt>
+                        <dd className="break-words text-foreground">{getCellValue(apt, id)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="stat-card hidden overflow-hidden p-0 md:block">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -403,6 +436,7 @@ export default function Relatorios() {
             </table>
           </div>
         </div>
+        </>
       )}
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
         <SheetContent

@@ -28,7 +28,6 @@ const TopServices = lazy(() =>
 import { startOfMonth, endOfMonth, format, differenceInDays } from "date-fns";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import {
-  appointmentsApi,
   barbershopsApi,
   barbersApi,
   servicesApi,
@@ -40,11 +39,9 @@ import { getTimeSlotsForDay } from "@/lib/slots";
 import { useAuth } from "@/contexts/AuthContext";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
+import { useDashboardAppointments } from "@/hooks/use-dashboard-appointments";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export default function Dashboard() {
   useMobilePageTitle("Início");
@@ -76,20 +73,12 @@ export default function Dashboard() {
     range?.from && range?.to ? format(range.from, "yyyy-MM-dd") : null;
   const toStr =
     range?.from && range?.to ? format(range.to, "yyyy-MM-dd") : null;
-  const today = todayISO();
 
   const {
     data: appointments = [],
     isError: appointmentsError,
     refetch: refetchAppointments,
-  } = useQuery({
-    queryKey: ["appointments", "dashboard", fromStr ?? today, toStr ?? today],
-    queryFn: () =>
-      fromStr && toStr
-        ? appointmentsApi.list({ from: fromStr, to: toStr })
-        : appointmentsApi.list({ date: today }),
-    refetchInterval: 5000,
-  });
+  } = useDashboardAppointments(range, { refetchInterval: 5000 });
   const {
     data: whatsapp,
     isError: whatsappError,
@@ -179,6 +168,7 @@ export default function Dashboard() {
 
   return (
     <div className="animate-fade-in">
+      <InstallPrompt />
       <SetupChecklist
         profile={profile}
         barbershop={barbershop ?? undefined}

@@ -57,6 +57,10 @@ interface SheetContentProps
    * Padrão: ligado para painéis laterais.
    */
   swipeToClose?: boolean;
+  /** Texto acessível do botão de fechar (padrão: "Fechar"). */
+  closeLabel?: string;
+  /** Classes extras do botão de fechar (ex.: deixá-lo mais visível no menu mobile). */
+  closeClassName?: string;
 }
 
 function assignRef<T>(ref: React.ForwardedRef<T>, value: T | null) {
@@ -71,6 +75,8 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
       className,
       children,
       swipeToClose,
+      closeLabel = "Fechar",
+      closeClassName,
       style,
       onFocusCapture,
       onPointerDown,
@@ -134,10 +140,13 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
           {children}
           <SheetPrimitive.Close
             ref={closeRef}
-            className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full opacity-70 ring-offset-background transition-opacity hover:bg-secondary hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none"
+            aria-label={closeLabel}
+            className={cn(
+              "absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full opacity-70 ring-offset-background transition-opacity hover:bg-secondary hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none",
+              closeClassName,
+            )}
           >
-            <X className="h-4 w-4" />
-            <span className="sr-only">Fechar</span>
+            <X className="h-4 w-4" aria-hidden="true" />
           </SheetPrimitive.Close>
         </SheetPrimitive.Content>
       </SheetPortal>
