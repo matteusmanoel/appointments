@@ -34,7 +34,8 @@ import {
   WHATSAPP_RISK_TERMS_URL,
 } from "@/lib/whatsapp-risk-notice";
 import { cn } from "@/lib/utils";
-import { getCheckoutTrackingFields, trackInitiateCheckout } from "@/lib/tracking";
+import { trackInitiateCheckout } from "@/lib/tracking";
+import { getUtmForCheckout } from "@/lib/utm";
 import { InfoHint } from "@/components/InfoHint";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -263,7 +264,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       plan,
       whatsapp_risk_accepted: true as const,
       whatsapp_risk_notice_version: WHATSAPP_RISK_NOTICE_VERSION,
-      ...getCheckoutTrackingFields(),
+      ...getUtmForCheckout(),
     };
     trackInitiateCheckout(plan);
     try {
@@ -309,7 +310,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         plan,
         whatsapp_risk_accepted: true,
         whatsapp_risk_notice_version: WHATSAPP_RISK_NOTICE_VERSION,
-        ...getCheckoutTrackingFields(),
+        ...getUtmForCheckout(),
       });
       window.location.href = url;
     } catch (err) {

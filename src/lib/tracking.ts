@@ -99,9 +99,16 @@ function readEnvId(value: unknown): string {
   return String(value ?? "").trim();
 }
 
+/** Pixel da Meta da NavalhIA. Usado só em build de produção quando VITE_META_PIXEL_ID não vem no build. */
+export const DEFAULT_META_PIXEL_ID = "1732309718312745";
+
+function defaultMetaPixelId(): string {
+  return import.meta.env.PROD && import.meta.env.MODE === "production" ? DEFAULT_META_PIXEL_ID : "";
+}
+
 export function getTrackingConfig(): TrackingConfig {
   return {
-    metaPixelId: (testConfigOverride?.metaPixelId ?? readEnvId(import.meta.env.VITE_META_PIXEL_ID)),
+    metaPixelId: (testConfigOverride?.metaPixelId ?? (readEnvId(import.meta.env.VITE_META_PIXEL_ID) || defaultMetaPixelId())),
     tiktokPixelId: (testConfigOverride?.tiktokPixelId ?? readEnvId(import.meta.env.VITE_TIKTOK_PIXEL_ID)),
   };
 }

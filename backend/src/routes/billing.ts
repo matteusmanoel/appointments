@@ -73,6 +73,8 @@ const checkoutBody = z.object({
   whatsapp_risk_notice_version: z.string().max(40).optional(),
   /** First/last-touch UTMs e click ids (whitelist no attributionMetadata). Só vale com marketing_consent: true. */
   attribution: z.unknown().optional(),
+  /** Alias de `attribution` (mesmo formato). Usado só quando `attribution` não vem. */
+  utm: z.unknown().optional(),
   /** Escolha de consentimento de marketing do visitante (banner), a versão do texto e a data (ISO) do registro. */
   marketing_consent: z.boolean().optional(),
   marketing_consent_notice_version: z.string().max(40).optional(),
@@ -102,8 +104,10 @@ export function riskAcceptanceMetadata(
   };
 }
 
-function checkoutSessionAttribution(body: Parameters<typeof checkoutAttribution>[0]): Record<string, string> {
-  return checkoutAttribution(body);
+function checkoutSessionAttribution(
+  body: Parameters<typeof checkoutAttribution>[0] & { utm?: unknown },
+): Record<string, string> {
+  return checkoutAttribution({ ...body, attribution: body.attribution ?? body.utm });
 }
 
 const RISK_NOT_ACCEPTED_BODY = {
