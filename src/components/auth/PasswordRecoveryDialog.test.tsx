@@ -11,6 +11,16 @@ vi.mock("@/lib/api", () => ({
   },
 }));
 
+// input-otp agenda timers internos que disparam depois do teardown do jsdom ("window is not defined").
+// Um input simples preserva o contrato (value/onChange) sem timers.
+vi.mock("@/components/ui/input-otp", () => ({
+  InputOTP: ({ value, onChange, maxLength }: { value: string; onChange: (v: string) => void; maxLength: number }) => (
+    <input aria-label="Código" value={value} maxLength={maxLength} onChange={(e) => onChange(e.target.value)} />
+  ),
+  InputOTPGroup: () => null,
+  InputOTPSlot: () => null,
+}));
+
 vi.mock("@/lib/toast-helpers", () => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
