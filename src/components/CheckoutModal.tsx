@@ -166,6 +166,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
   const [error, setError] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [plan, setPlan] = useState<BillingPlan>(initialPlan);
+  const selectedPlanMeta = BILLING_PLANS.find((p) => p.id === plan);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [barbershopName, setBarbershopName] = useState("");
@@ -776,6 +777,18 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 data-testid="checkout-embedded-scroll"
                 className="checkout-embedded min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-2 pt-2 md:px-6"
               >
+                {selectedPlanMeta && (
+                  <div
+                    data-testid="checkout-plan-summary"
+                    className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-primary/10 px-3 py-2 ring-1 ring-primary/30"
+                  >
+                    <span className="rounded-full bg-primary/20 px-2.5 py-0.5 text-xs font-semibold text-white">
+                      Plano {selectedPlanMeta.label}
+                    </span>
+                    <span className="text-sm font-semibold text-white">{selectedPlanMeta.price}</span>
+                  </div>
+                )}
+                <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-primary/20 shadow-lg shadow-primary/10">
                 <EmbeddedCheckoutProvider
                   stripe={stripePromise}
                   options={{
@@ -787,6 +800,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 >
                   <EmbeddedCheckout />
                 </EmbeddedCheckoutProvider>
+                </div>
               </div>
               <div className="shrink-0 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 {error && (

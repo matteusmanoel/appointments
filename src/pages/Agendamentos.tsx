@@ -1324,7 +1324,7 @@ export default function Agendamentos() {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
             <div className="page-header mb-0">
               <h1 className="page-title">Agendamentos</h1>
-              <p className="page-subtitle">Gerencie sua agenda de atendimentos</p>
+              <p className="page-subtitle">Sua agenda de atendimentos</p>
             </div>
             <Button
               className="btn-accent w-full md:w-fit"

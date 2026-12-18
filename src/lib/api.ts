@@ -200,7 +200,21 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify({ token, new_password: newPassword }),
     }),
+  /** Pede um código OTP (WhatsApp principal, e-mail secundário). Devolve o canal usado e um destino mascarado. */
+  requestOtp: (email: string, channel: OtpChannel) =>
+    api<{ sent: boolean; channel: OtpChannel; destination_mask: string | null }>("/api/auth/otp/request", {
+      method: "POST",
+      body: JSON.stringify({ email, channel }),
+    }),
+  /** Verifica o código OTP e define a nova senha. */
+  verifyOtp: (email: string, code: string, newPassword: string) =>
+    api<void>("/api/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code, new_password: newPassword }),
+    }),
 };
+
+export type OtpChannel = "whatsapp" | "email";
 
 export type DeleteBarbershopResponse = { deleted: true; redirect: "login" } | { deleted: true; switch_to: string };
 export type DeleteAccountResponse = { deleted: true; redirect: "login" };
@@ -256,6 +270,32 @@ export type BarbershopClosure = {
   unavailability_intervals?: UnavailabilityInterval[];
   created_at: string;
   updated_at: string;
+};
+
+export type OnboardingWeekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+export type OnboardingStage = "whatsapp" | "barbers" | "services" | "hours" | "review" | "done";
+export type OnboardingDraft = {
+  whatsapp?: string;
+  barbers: string[];
+  services: { name: string; price: number; duration_minutes: number }[];
+  hours?: { days: OnboardingWeekday[]; start: string; end: string };
+};
+export type OnboardingChatResponse = {
+  reply: string;
+  draft: OnboardingDraft;
+  stage: OnboardingStage;
+  quickReplies?: string[];
+  mode: "llm" | "guided";
+};
+
+export const onboardingApi = {
+  aiChat: (body: { message: string; draft?: OnboardingDraft; stage?: OnboardingStage }) =>
+    api<OnboardingChatResponse>("/api/onboarding/ai-chat", { method: "POST", body: JSON.stringify(body) }),
+  applyAiDraft: (draft: OnboardingDraft) =>
+    api<{ ok: true; created: { barbers: number; services: number }; next: "connect_whatsapp" }>(
+      "/api/onboarding/ai-chat/apply",
+      { method: "POST", body: JSON.stringify({ draft }) },
+    ),
 };
 
 export const barbershopsApi = {

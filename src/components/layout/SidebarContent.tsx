@@ -31,6 +31,7 @@ import { isEssential } from "@/lib/plan";
 import { ThemeToggle, ConfirmDialog } from "@/components/shared";
 import { toastError } from "@/lib/toast-helpers";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
+import { isRouteHidden } from "@/lib/feature-flags";
 import {
   Select,
   SelectContent,
@@ -52,9 +53,10 @@ const navigationAll = [
   { name: "Relatórios", href: "/app/relatorios", icon: BarChart3 },
 ];
 
-const navigation = nativeAiUiEnabled
+const navigation = (nativeAiUiEnabled
   ? navigationAll
-  : navigationAll.filter((item) => item.href !== "/app/whatsapp-interno");
+  : navigationAll.filter((item) => item.href !== "/app/whatsapp-interno")
+).filter((item) => !isRouteHidden(item.href));
 
 const bottomNavigation = [
   { name: "Integrações", href: "/app/integracoes", icon: Key },

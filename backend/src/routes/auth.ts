@@ -7,8 +7,23 @@ import { z } from "zod";
 import { pool } from "../db.js";
 import { config } from "../config.js";
 import { JwtPayload, requireJwt } from "../middleware/auth.js";
-import { sendPasswordResetEmail } from "../lib/ses.js";
+import { sendPasswordResetEmail, sendPasswordOtpEmail } from "../lib/ses.js";
 import { getSubscriptionAccess } from "../billing-access.js";
+import {
+  generateOtpCode,
+  hashOtp,
+  verifyOtpHash,
+  isValidOtpFormat,
+  maskPhone,
+  maskEmail,
+  sendOtpViaWhatsapp,
+  isWhatsappOtpConfigured,
+  OTP_TTL_MINUTES,
+  OTP_MAX_ATTEMPTS,
+  OTP_MAX_REQUESTS_PER_WINDOW,
+  OTP_REQUEST_WINDOW_MINUTES,
+  type OtpChannel,
+} from "../lib/password-otp.js";
 
 const loginBody = z.object({ email: z.string().email(), password: z.string().min(1) });
 const forgotPasswordBody = z.object({ email: z.string().email() });
@@ -262,6 +277,215 @@ authRouter.post("/reset-password", resetPasswordRateLimit, async (req: Request, 
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[auth/reset-password] error:", e);
+    res.status(500).json({ error: "Erro ao redefinir a senha." });
+  } finally {
+    client.release();
+  }
+});
+
+// ------------------------------------------------------------------
+// OTP de recuperação de acesso: WhatsApp (principal) + e-mail (secundário).
+// ------------------------------------------------------------------
+const otpRequestBody = z.object({
+  email: z.string().email(),
+  channel: z.enum(["whatsapp", "email"]).optional(),
+});
+const otpVerifyBody = z.object({
+  email: z.string().email(),
+  code: z.string().min(1).max(12),
+  new_password: z.string().min(8, "Nova senha deve ter no mínimo 8 caracteres"),
+});
+
+const otpRequestRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 6,
+  message: { error: "Too many requests" },
+  standardHeaders: true,
+});
+const otpVerifyRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 12,
+  message: { error: "Too many requests" },
+  standardHeaders: true,
+});
+
+/**
+ * Pede um código OTP para recuperar o acesso. WhatsApp é o método principal; e-mail é o secundário.
+ * Resposta neutra (sempre 200) para não revelar se a conta existe. Quando o código é realmente
+ * enviado, devolve o canal usado e um destino mascarado para o usuário se orientar.
+ */
+authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: Response): Promise<void> => {
+  const parsed = otpRequestBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Dados inválidos" });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const requested: OtpChannel = parsed.data.channel ?? "whatsapp";
+  // Máscara pública idêntica para conta existente ou não (anti-enumeração): nunca revela
+  // dígitos reais do telefone; o e-mail é sempre derivado do valor submetido (minúsculo).
+  const publicMask = (ch: OtpChannel): string => (ch === "whatsapp" ? "+55 ••• ••••" : maskEmail(email));
+  const fakeChannel: OtpChannel = requested === "whatsapp" && isWhatsappOtpConfigured() ? "whatsapp" : "email";
+  const neutral = { sent: true as const, channel: fakeChannel, destination_mask: publicMask(fakeChannel) };
+  try {
+    const r = await pool.query<{ id: string; phone: string | null; email: string }>(
+      `SELECT p.id, p.email, b.phone
+       FROM public.profiles p
+       LEFT JOIN public.barbershops b ON b.id = p.barbershop_id
+       WHERE LOWER(TRIM(p.email)) = $1
+       LIMIT 1`,
+      [email]
+    );
+    const row = r.rows[0];
+    if (!row) {
+      res.status(200).json(neutral);
+      return;
+    }
+
+    // Anti-spam por conta (compartilhado via banco, vale também em Lambda).
+    const recent = await pool.query<{ n: string }>(
+      `SELECT count(*)::int AS n FROM public.password_reset_otps
+       WHERE profile_id = $1 AND created_at > now() - ($2 || ' minutes')::interval`,
+      [row.id, String(OTP_REQUEST_WINDOW_MINUTES)]
+    );
+    if (Number(recent.rows[0]?.n ?? 0) >= OTP_MAX_REQUESTS_PER_WINDOW) {
+      res.status(200).json(neutral);
+      return;
+    }
+
+    const phoneDigits = (row.phone ?? "").replace(/\D/g, "");
+    const canWhatsapp = requested === "whatsapp" && isWhatsappOtpConfigured() && phoneDigits.length >= 10;
+
+    const code = generateOtpCode();
+    let usedChannel: OtpChannel = canWhatsapp ? "whatsapp" : "email";
+    let destinationMask = usedChannel === "whatsapp" ? maskPhone(phoneDigits) : maskEmail(row.email);
+
+    // Invalida códigos anteriores ainda ativos antes de emitir um novo.
+    await pool.query(
+      "UPDATE public.password_reset_otps SET consumed_at = now() WHERE profile_id = $1 AND consumed_at IS NULL",
+      [row.id]
+    );
+    await pool.query(
+      `INSERT INTO public.password_reset_otps (profile_id, channel, code_hash, destination_mask, expires_at)
+       VALUES ($1, $2, $3, $4, now() + ($5 || ' minutes')::interval)`,
+      [row.id, usedChannel, hashOtp(code, row.id), destinationMask, String(OTP_TTL_MINUTES)]
+    );
+
+    let delivered = false;
+    if (usedChannel === "whatsapp") {
+      try {
+        await sendOtpViaWhatsapp(phoneDigits, code);
+        delivered = true;
+      } catch (err) {
+        console.error("[auth/otp] WhatsApp send failed, falling back to email:", err);
+      }
+    }
+    if (!delivered) {
+      // Fallback para e-mail (ou canal e-mail pedido explicitamente).
+      usedChannel = "email";
+      destinationMask = maskEmail(row.email);
+      await pool.query(
+        "UPDATE public.password_reset_otps SET channel = 'email', destination_mask = $2 WHERE profile_id = $1 AND consumed_at IS NULL",
+        [row.id, destinationMask]
+      );
+      if (config.fromEmail) {
+        try {
+          await sendPasswordOtpEmail({
+            to: row.email,
+            appUrl: config.appUrl.replace(/\/$/, ""),
+            code,
+            ttlMinutes: OTP_TTL_MINUTES,
+          });
+          delivered = true;
+        } catch (err) {
+          console.error("[auth/otp] email send failed:", err);
+        }
+      }
+    }
+
+    res.status(200).json({ sent: true, channel: usedChannel, destination_mask: publicMask(usedChannel) });
+  } catch (err) {
+    console.error("[auth/otp/request] error:", err);
+    res.status(200).json(neutral);
+  }
+});
+
+/** Verifica o código OTP e troca a senha. Expiração, tentativas e hash seguro. */
+authRouter.post("/otp/verify", otpVerifyRateLimit, async (req: Request, res: Response): Promise<void> => {
+  const parsed = otpVerifyBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Dados inválidos. Verifique o código e a nova senha (mínimo 8 caracteres)." });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const code = parsed.data.code.trim();
+  if (!isValidOtpFormat(code)) {
+    res.status(400).json({ error: "Código inválido. Use os 6 dígitos recebidos." });
+    return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const prof = await client.query<{ id: string }>(
+      "SELECT id FROM public.profiles WHERE LOWER(TRIM(email)) = $1 LIMIT 1",
+      [email]
+    );
+    const profileId = prof.rows[0]?.id;
+    if (!profileId) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Código inválido ou expirado. Peça um novo." });
+      return;
+    }
+    const otp = await client.query<{ id: string; code_hash: string; attempts: number }>(
+      `SELECT id, code_hash, attempts FROM public.password_reset_otps
+       WHERE profile_id = $1 AND consumed_at IS NULL AND expires_at > now()
+       ORDER BY created_at DESC LIMIT 1
+       FOR UPDATE`,
+      [profileId]
+    );
+    const otpRow = otp.rows[0];
+    if (!otpRow) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Código inválido ou expirado. Peça um novo." });
+      return;
+    }
+    if (otpRow.attempts >= OTP_MAX_ATTEMPTS) {
+      await client.query(
+        "UPDATE public.password_reset_otps SET consumed_at = now() WHERE id = $1",
+        [otpRow.id]
+      );
+      await client.query("COMMIT");
+      res.status(400).json({ error: "Muitas tentativas. Peça um novo código." });
+      return;
+    }
+    if (!verifyOtpHash(code, profileId, otpRow.code_hash)) {
+      await client.query(
+        "UPDATE public.password_reset_otps SET attempts = attempts + 1 WHERE id = $1",
+        [otpRow.id]
+      );
+      await client.query("COMMIT");
+      res.status(400).json({ error: "Código incorreto. Confira os 6 dígitos e tente de novo." });
+      return;
+    }
+    // Sucesso: consome o código, troca a senha e invalida tokens/otps pendentes.
+    const hash = await bcrypt.hash(parsed.data.new_password, 10);
+    await client.query(
+      "UPDATE public.profiles SET password_hash = $1, must_change_password = false, updated_at = now() WHERE id = $2",
+      [hash, profileId]
+    );
+    await client.query(
+      "UPDATE public.password_reset_otps SET consumed_at = now() WHERE profile_id = $1 AND consumed_at IS NULL",
+      [profileId]
+    );
+    await client.query(
+      "UPDATE public.password_reset_tokens SET used_at = now() WHERE profile_id = $1 AND used_at IS NULL",
+      [profileId]
+    );
+    await client.query("COMMIT");
+    res.status(204).send();
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("[auth/otp/verify] error:", err);
     res.status(500).json({ error: "Erro ao redefinir a senha." });
   } finally {
     client.release();

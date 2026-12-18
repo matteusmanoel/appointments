@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Settings, Scissors, Users, MessageCircle, Lock } from "lucide-react";
+import { Sparkles, CheckCircle2, Circle, Settings, Scissors, Users, MessageCircle, Lock } from "lucide-react";
 import { hasPro } from "@/lib/plan";
 import type { Profile } from "@/contexts/AuthContext";
 import { AccountCheckoutModal } from "@/components/CheckoutModal";
@@ -110,7 +110,16 @@ export function SetupChecklist({
 
   return (
     <div className="mb-6 rounded-lg border border-primary/30 bg-primary/5 p-4">
-      <h2 className="text-sm font-medium mb-3">Complete seu setup para começar a receber agendamentos</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">Complete seu setup para começar a receber agendamentos</h2>
+        <Link
+          to="/app/onboarding-inicial"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Configurar com assistente
+        </Link>
+      </div>
       <ul className="space-y-2">
         {steps.map((step) => {
           const Icon = step.icon;

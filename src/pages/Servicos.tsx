@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Plus, Clock, DollarSign, Percent, Package } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
+import { GuideCard, GuideCardRow } from "@/components/guide/GuideCard";
 import { ErrorState } from "@/components/ErrorState";
 import { servicesApi } from "@/lib/api";
 import {
@@ -309,7 +310,7 @@ export default function Servicos() {
         <div className="mb-8 hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
           <div className="page-header mb-0">
             <h1 className="page-title">Serviços</h1>
-            <p className="page-subtitle">Gerencie seus serviços e preços</p>
+            <p className="page-subtitle">Serviços e preços</p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
             <Button
@@ -403,12 +404,22 @@ export default function Servicos() {
           </div>
         )}
         {!isLoading && !error && services.length === 0 && (
+          <GuideCardRow className="mb-4">
+            <GuideCard
+              id="servicos-template"
+              dismissible
+              icon={<Package />}
+              title="Comece em 1 clique"
+              hint="Use um template e só ajuste os preços."
+            />
+          </GuideCardRow>
+        )}
+        {!isLoading && !error && services.length === 0 && (
           <div className="stat-card md:hidden">
             <div className="flex min-h-[220px] flex-col items-center justify-center p-8">
               <EmptyState
                 icon={<Package className="h-12 w-12" strokeWidth={1.5} />}
                 title="Nenhum serviço cadastrado"
-                description="Use um template e ajuste os preços, ou cadastre o primeiro serviço."
                 action={
                   <div className="mt-2 flex flex-col items-center gap-2">
                     <Button onClick={() => void applyTemplates()} disabled={applyingTemplates}>
@@ -431,8 +442,7 @@ export default function Servicos() {
                 <EmptyState
                   icon={<Package className="h-12 w-12" strokeWidth={1.5} />}
                   title="Nenhum serviço cadastrado"
-                  description="Use um template e ajuste os preços, ou cadastre o primeiro serviço."
-                  action={
+                    action={
                     <div className="mt-2 flex flex-col items-center gap-2 sm:flex-row">
                       <Button onClick={() => void applyTemplates()} disabled={applyingTemplates}>
                         {applyingTemplates ? "Adicionando..." : "Usar template"}

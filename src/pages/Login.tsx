@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { authApi } from "@/lib/api";
+import { PasswordRecoveryDialog } from "@/components/auth/PasswordRecoveryDialog";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
 import { loginErrorMessage } from "@/lib/auth-errors";
 import { Info } from "lucide-react";
@@ -24,8 +25,6 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [forgotOpen, setForgotOpen] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotLoading, setForgotLoading] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
   const { login, loading } = useAuth();
   const navigate = useNavigate();
@@ -61,28 +60,6 @@ export default function Login() {
       navigate(from && from.startsWith("/app") ? from : "/app", { replace: true });
     } catch (err) {
       toastError("Não foi possível entrar", err, loginErrorMessage(err));
-    }
-  };
-
-  const handleForgotSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = forgotEmail.trim();
-    if (!trimmed) return;
-    setForgotLoading(true);
-    try {
-      await authApi.forgotPassword(trimmed);
-      toastSuccess("Se houver uma conta com este e-mail, enviamos um link para redefinir a senha (vale 30 minutos). Confira também o spam.");
-      setForgotOpen(false);
-      setForgotEmail("");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("Nenhuma conta encontrada")) {
-        toastError("E-mail não cadastrado", undefined, msg || "Não há conta cadastrada com este e-mail.");
-        return;
-      }
-      toastError("Não foi possível processar. Tente novamente em alguns minutos.", err);
-    } finally {
-      setForgotLoading(false);
     }
   };
 
@@ -214,56 +191,12 @@ export default function Login() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
-        <DialogContent className="gap-0 overflow-hidden rounded-2xl border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] sm:max-w-md [&>button]:top-5 [&>button]:flex [&>button]:h-8 [&>button]:w-8 [&>button]:items-center [&>button]:justify-center [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100">
-          <form onSubmit={handleForgotSubmit} className="px-6 pb-6 pt-6">
-            <img src="/navalhia-logo-header.png" alt="" className="mb-5 h-8 w-auto object-contain" aria-hidden />
-            <DialogHeader className="mb-5 space-y-2 text-left">
-              <DialogTitle className="font-display text-2xl font-bold leading-tight text-white">Recuperar senha</DialogTitle>
-              <DialogDescription className="text-sm text-white/55">
-                Informe o e-mail da conta. Se existir, enviamos um link de uso único para você definir uma nova senha.
-              </DialogDescription>
-            </DialogHeader>
-            <SupportContactLine className="mb-4 text-xs text-white/55" />
-            {isFirstAccess && (
-              <div className="mb-5 flex gap-2 rounded-xl border border-primary/30 bg-primary/10 p-3 text-left">
-                <Info className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                <div className="text-sm text-white/70">
-                  <p className="mb-0.5 font-medium text-white">Primeiro acesso após o pagamento?</p>
-                  <p>Use o <strong>e-mail informado no checkout</strong> e a <strong>senha temporária</strong> enviada para esse e-mail. Confira também a pasta de spam.</p>
-                </div>
-              </div>
-            )}
-            <Label htmlFor="forgot-email" className="sr-only">Email</Label>
-            <Input
-              id="forgot-email"
-              type="email"
-              value={forgotEmail}
-              onChange={(e) => setForgotEmail(e.target.value)}
-              placeholder="seu@email.com"
-              required
-              className={fieldClass}
-            />
-            <div className="mt-6 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setForgotOpen(false)}
-                className="rounded-xl border border-white/15 px-4 py-3 text-sm font-medium text-white/70 transition-all hover:border-white/30 hover:bg-white/5 hover:text-white"
-              >
-                Voltar
-              </button>
-              <button
-                type="submit"
-                disabled={forgotLoading}
-                className="lp-shimmer relative flex-1 overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_28px_hsl(239_84%_62%/0.55),0_0_0_1px_hsl(270_80%_72%/0.95)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
-                <span className="relative z-10">{forgotLoading ? "Enviando..." : "Enviar link"}</span>
-              </button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <PasswordRecoveryDialog
+        open={forgotOpen}
+        onOpenChange={setForgotOpen}
+        initialEmail={email}
+        fieldClass={fieldClass}
+      />
 
       <CheckoutModal open={showCheckout} onOpenChange={setShowCheckout} initialPlan="pro" />
       <SiteFooter className="border-t-0 pb-8 md:pb-8" />

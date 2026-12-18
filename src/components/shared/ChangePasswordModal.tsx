@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { authApi } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
-import { markSetupTourTrigger } from "@/lib/setup-tour";
+import { markOnboardingTrigger } from "@/lib/onboarding-flow";
 
 interface ChangePasswordModalProps {
   open: boolean;
@@ -53,8 +53,8 @@ export function ChangePasswordModal({ open }: ChangePasswordModalProps) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      // Marca o tour antes de atualizar a sessão: o efeito do layout lê o gatilho no mesmo render.
-      markSetupTourTrigger();
+      // Marca o onboarding antes de atualizar a sessão: o gate do layout lê o gatilho no mesmo render.
+      markOnboardingTrigger();
       clearMustChangePassword();
       await refetchProfile();
     } catch (e) {

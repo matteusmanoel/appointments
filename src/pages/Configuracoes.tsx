@@ -77,6 +77,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { hasPro, hasPremium } from "@/lib/plan";
+import { SubscriptionCard } from "@/components/billing/SubscriptionCard";
 import { AccountCheckoutModal } from "@/components/CheckoutModal";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -85,37 +86,37 @@ const settingsSections = [
   {
     id: "business",
     title: "Dados da NavalhIA",
-    description: "Nome, endereço e informações de contato",
+    description: "Nome, endereço e contato",
     icon: Store,
   },
   {
     id: "hours",
     title: "Horário de Funcionamento",
-    description: "Dias, horários e exceções (feriados, fechamentos)",
+    description: "Dias, horários e feriados",
     icon: Clock,
   },
   {
     id: "booking",
     title: "Link de Agendamento",
-    description: "Personalize o link público para seus clientes",
+    description: "Seu link de agendamento",
     icon: LinkIcon,
   },
   {
     id: "whatsapp",
     title: "WhatsApp (IA)",
-    description: "Conecte WhatsApp, IA, horários e notificações",
+    description: "WhatsApp, IA e avisos",
     icon: MessageCircle,
   },
   {
     id: "payments",
     title: "Pagamentos e Comissões",
-    description: "Métodos de pagamento e regras de comissão",
+    description: "Pagamentos e comissões",
     icon: CreditCard,
   },
   {
     id: "security",
     title: "Segurança",
-    description: "Altere sua senha e configurações de acesso",
+    description: "Senha e acesso",
     icon: Shield,
   },
 ];
@@ -714,30 +715,19 @@ export default function Configuracoes() {
       <div className="animate-fade-in">
         <div className="page-header max-md:hidden">
           <h1 className="page-title">Configurações</h1>
-          <p className="page-subtitle">
-            Gerencie as configurações da sua NavalhIA
-          </p>
+          <p className="page-subtitle">Ajustes da sua NavalhIA</p>
         </div>
 
         {profile?.role?.toLowerCase() === "admin" && (
-          <div className="mb-6 flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="font-semibold text-foreground">Assinatura</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Atualize o cartão ou cancele a renovação. O cancelamento vale no fim do período já pago.
-              </p>
-            </div>
-            <Button
-              type="button"
-              data-testid="manage-subscription"
-              onClick={() => void openBillingPortal()}
-              disabled={portalLoading}
-              className="shrink-0"
-            >
-              <CreditCard className="mr-2 h-4 w-4" />
-              {portalLoading ? "Abrindo..." : "Gerenciar assinatura"}
-            </Button>
-          </div>
+          <SubscriptionCard
+            plan={profile?.billing_plan}
+            billingAlert={profile?.billing_alert}
+            portalLoading={portalLoading}
+            onManage={() => void openBillingPortal()}
+            onUpgrade={() =>
+              profile?.billing_plan === "pro" ? setShowUnitsUpgradeModal(true) : setShowUpgradeModal(true)
+            }
+          />
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -754,7 +744,7 @@ export default function Configuracoes() {
                 Dados da NavalhIA
               </h3>
               <p className="text-muted-foreground mt-0.5 text-sm">
-                Nome, endereço e informações de contato
+                Nome, endereço e contato
               </p>
             </div>
             <ChevronRight className="w-5 h-5 text-muted-foreground" />
@@ -774,7 +764,7 @@ export default function Configuracoes() {
                   Unidades (filiais)
                 </h3>
                 <p className="text-muted-foreground mt-0.5 text-sm">
-                  Gerencie e adicione novas unidades da sua conta.
+                  Filiais da sua conta
                 </p>
               </div>
               <ChevronRight className="w-5 h-5 text-muted-foreground" />
@@ -797,7 +787,7 @@ export default function Configuracoes() {
                   </span>
                 </h3>
                 <p className="text-muted-foreground mt-0.5 text-sm">
-                  Gerencie e adicione novas unidades da sua conta.
+                  Filiais da sua conta
                 </p>
               </div>
               <Lock className="w-5 h-5 text-muted-foreground shrink-0" />
@@ -816,7 +806,7 @@ export default function Configuracoes() {
                 Tutorial WhatsApp
               </h3>
               <p className="text-muted-foreground mt-0.5 text-sm">
-                Passo a passo para conectar e configurar o assistente de IA.
+                Conectar e configurar o assistente
               </p>
             </div>
             <ChevronRight className="w-5 h-5 text-muted-foreground" />
@@ -834,7 +824,7 @@ export default function Configuracoes() {
                 Documentação da API
               </h3>
               <p className="text-muted-foreground mt-0.5 text-sm">
-                Referência dos endpoints para integrações e desenvolvedores.
+                Endpoints para integrações
               </p>
             </div>
             <ChevronRight className="w-5 h-5 text-muted-foreground" />

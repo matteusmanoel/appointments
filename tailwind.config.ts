@@ -152,6 +152,21 @@ export default {
           from: { opacity: "0", transform: "translateY(12px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
+        sheen: {
+          "0%": { transform: "translateX(-120%)" },
+          "60%, 100%": { transform: "translateX(220%)" },
+        },
+        "float-soft": {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-3px)" },
+        },
+        "glow-pulse": {
+          "0%, 100%": { boxShadow: "0 0 0 0 hsl(var(--primary) / 0.35)" },
+          "50%": { boxShadow: "0 0 0 6px hsl(var(--primary) / 0)" },
+        },
+        "dash-flow": {
+          to: { strokeDashoffset: "-24" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -168,6 +183,10 @@ export default {
         "float-fast": "float 4.5s ease-in-out infinite",
         "progress-fill": "progress-fill linear forwards",
         "count-in": "count-in 0.4s ease-out both",
+        sheen: "sheen 4.5s ease-in-out infinite",
+        "float-soft": "float-soft 3s ease-in-out infinite",
+        "glow-pulse": "glow-pulse 2.4s ease-out infinite",
+        "dash-flow": "dash-flow 1.6s linear infinite",
       },
       spacing: {
         "18": "4.5rem",
