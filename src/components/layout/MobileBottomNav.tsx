@@ -27,7 +27,7 @@ export function MobileBottomNav({ onOpenMenu }: Props) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur-md md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className="mx-auto flex max-w-xl items-stretch justify-around">
+      <ul className="mx-auto flex h-[var(--mobile-bottom-nav-h)] max-w-xl items-stretch justify-around">
         {items.map((item) => {
           const active = location.pathname === item.href;
           return (
@@ -35,7 +35,7 @@ export function MobileBottomNav({ onOpenMenu }: Props) {
               <Link
                 to={item.href}
                 className={cn(
-                  "flex min-h-[3.5rem] flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors touch-manipulation",
+                  "flex h-full min-h-11 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors touch-manipulation",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground",
                 )}
                 aria-current={active ? "page" : undefined}
@@ -50,7 +50,7 @@ export function MobileBottomNav({ onOpenMenu }: Props) {
           <button
             type="button"
             onClick={onOpenMenu}
-            className="flex min-h-[3.5rem] w-full flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground touch-manipulation"
+            className="flex h-full min-h-11 w-full flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground touch-manipulation"
           >
             <Menu className="h-5 w-5" />
             <span>Menu</span>

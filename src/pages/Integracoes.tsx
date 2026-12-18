@@ -6,7 +6,10 @@ import { integrationsApi, billingApi, whatsappApi, type ApiKeyItem } from "@/lib
 import { formatPhoneBR, parsePhoneBR } from "@/lib/input-masks";
 import { hasPro } from "@/lib/plan";
 import { useAuth } from "@/contexts/AuthContext";
-import { Key, Plus, Trash2, Copy, Check, Loader2, AlertCircle } from "lucide-react";
+import { Key, Plus, Trash2, Copy, Check, Loader2, AlertCircle, ChevronDown, MessageCircle, Webhook } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { IntegrationCard, StatusPill } from "@/components/integrations/IntegrationCard";
 import { InfoHint } from "@/components/InfoHint";
 import { EmptyState } from "@/components/EmptyState";
 import {
@@ -41,6 +44,7 @@ function ApiKeysTab() {
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [n8nUrlDraft, setN8nUrlDraft] = useState("");
+  const [webhookOpen, setWebhookOpen] = useState(false);
 
   const { data: keys, isLoading } = useQuery({
     queryKey: ["integrations", "api-keys"],
@@ -113,48 +117,111 @@ function ApiKeysTab() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const activeKeys = (keys ?? []).filter((k) => !k.revoked).length;
+
   return (
     <>
-      <div className="flex flex-col gap-6 w-full min-h-0">
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-            <Key className="h-5 w-5 text-primary" aria-hidden />
-          </div>
-          <div>
-            <h3 className="flex items-center gap-1 font-semibold text-foreground">
-              Chaves de API
-              <InfoHint text="Envie no header X-API-Key nas requisições do n8n e de outras integrações." />
-            </h3>
-            <p className="text-sm text-muted-foreground">Uma chave por integração.</p>
-          </div>
+      <div className="flex w-full min-h-0 min-w-0 flex-col gap-4">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-1 font-semibold text-foreground">
+            Chaves de API
+            <InfoHint text="Envie no header X-API-Key nas requisições do n8n e de outras integrações." />
+          </h3>
+          <p className="text-sm text-muted-foreground">Uma chave por integração.</p>
         </div>
 
-        <div className="rounded-xl border border-border/60 bg-card/50 p-4 space-y-3">
-          <div>
-            <h4 className="flex items-center gap-1 text-sm font-medium text-foreground">
-              Webhook n8n
+        {isLoading ? (
+          <Skeleton className="h-24 w-full rounded-xl shrink-0" />
+        ) : keys?.length === 0 ? (
+          <EmptyState
+            icon={<Key className="h-10 w-10" strokeWidth={1.5} />}
+            title="Nenhuma chave de API"
+            description="Crie uma chave para o n8n."
+            action={
+              <Button onClick={() => setCreateOpen(true)} className="min-h-11 w-full sm:w-auto">
+                <Plus className="mr-2 h-4 w-4" />
+                Nova chave
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <ul className="divide-y divide-border/60 rounded-xl border border-border/60">
+              {(keys ?? []).map((k: ApiKeyItem) => (
+                <li key={k.id} className="flex min-w-0 items-center justify-between gap-3 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{k.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Criada em {new Date(k.created_at).toLocaleDateString("pt-BR")}
+                      {k.last_used_at &&
+                        ` · Último uso: ${new Date(k.last_used_at).toLocaleString("pt-BR")}`}
+                    </p>
+                  </div>
+                  {k.revoked ? (
+                    <span className="shrink-0 text-sm text-muted-foreground">Revogada</span>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Revogar chave ${k.name}`}
+                      className="h-11 w-11 shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => setRevokeId(k.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Button onClick={() => setCreateOpen(true)} className="min-h-11 w-full sm:w-auto sm:self-start">
+              <Plus className="mr-2 h-4 w-4" />
+              Nova chave
+            </Button>
+          </>
+        )}
+        {activeKeys > 0 && (
+          <p className="sr-only">{activeKeys} chave(s) ativa(s)</p>
+        )}
+
+        <Collapsible open={webhookOpen} onOpenChange={setWebhookOpen} className="border-t border-border/60 pt-4">
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11 w-full justify-between px-2 text-sm font-medium"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">Avançado: webhook do n8n</span>
+                {n8nUrlDraft.trim() !== "" && <StatusPill status="connected" label="Configurado" />}
+              </span>
+              <ChevronDown
+                className={cn("h-4 w-4 shrink-0 transition-transform", webhookOpen && "rotate-180")}
+                aria-hidden
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-3 px-2 pt-3">
+            <p className="flex items-center gap-1 text-sm text-muted-foreground">
+              URL de produção do fluxo.
               <InfoHint text="Com a IA nativa desligada, a API chama esta Production URL do n8n. Cole o https completo. Vazio usa a variável global do servidor." />
-            </h4>
-            <p className="mt-1 text-sm text-muted-foreground">URL de produção do fluxo.</p>
-          </div>
-          {n8nWebhookError && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" aria-hidden />
-              <AlertTitle>Não foi possível carregar a URL</AlertTitle>
-              <AlertDescription className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <span className="break-words">
-                  {n8nWebhookErrorDetail instanceof Error
-                    ? n8nWebhookErrorDetail.message
-                    : "Erro desconhecido"}
-                </span>
-                <Button type="button" variant="outline" size="sm" className="shrink-0 w-fit" onClick={() => refetchN8nWebhook()}>
-                  Tentar de novo
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
-            <div className="flex-1 grid gap-2">
+            </p>
+            {n8nWebhookError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" aria-hidden />
+                <AlertTitle>Não foi possível carregar a URL</AlertTitle>
+                <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <span className="break-words">
+                    {n8nWebhookErrorDetail instanceof Error
+                      ? n8nWebhookErrorDetail.message
+                      : "Erro desconhecido"}
+                  </span>
+                  <Button type="button" variant="outline" size="sm" className="w-fit shrink-0" onClick={() => refetchN8nWebhook()}>
+                    Tentar de novo
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            <div className="grid gap-2">
               <Label htmlFor="n8n-webhook-url" className="flex items-center gap-2">
                 Production URL do webhook
                 {n8nWebhookFetching && (
@@ -166,16 +233,18 @@ function ApiKeysTab() {
                 type="url"
                 name="n8n_webhook_url"
                 autoComplete="off"
+                className="min-h-11 min-w-0"
                 placeholder="https://seu-n8n.com/webhook/..."
                 value={n8nUrlDraft}
                 onChange={(e) => setN8nUrlDraft(e.target.value)}
                 disabled={saveN8nMutation.isPending}
               />
             </div>
-            <div className="flex gap-2 shrink-0">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
                 type="button"
                 variant="secondary"
+                className="min-h-11"
                 disabled={saveN8nMutation.isPending}
                 onClick={() => {
                   setN8nUrlDraft("");
@@ -186,6 +255,7 @@ function ApiKeysTab() {
               </Button>
               <Button
                 type="button"
+                className="min-h-11"
                 disabled={saveN8nMutation.isPending}
                 onClick={() => {
                   const t = n8nUrlDraft.trim();
@@ -195,80 +265,8 @@ function ApiKeysTab() {
                 Salvar
               </Button>
             </div>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-            <Key className="h-4 w-4" />
-            Suas chaves
-          </h4>
-          {isLoading ? (
-            <Skeleton className="h-24 w-full rounded-xl shrink-0" />
-          ) : (
-            <div className="rounded-xl border border-border/60 bg-card/50 overflow-hidden">
-              {keys?.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center min-h-[200px] p-6">
-                  <EmptyState
-                    icon={<Key className="h-12 w-12" strokeWidth={1.5} />}
-                    title="Nenhuma chave de API"
-                    description="Crie uma chave para o n8n."
-                    action={
-                      <Button onClick={() => setCreateOpen(true)} size="sm">
-                        <Plus className="h-4 w-4 mr-2" />
-                        Nova chave
-                      </Button>
-                    }
-                  />
-                </div>
-              ) : (
-                <ul className="divide-y divide-border/60">
-                  {(keys ?? []).map((k: ApiKeyItem) => (
-                    <li
-                      key={k.id}
-                      className="flex items-center justify-between p-4 bg-card text-card-foreground"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Key className="h-5 w-5 text-muted-foreground shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-medium">{k.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            Criada em{" "}
-                            {new Date(k.created_at).toLocaleDateString("pt-BR")}
-                            {k.last_used_at &&
-                              ` · Último uso: ${new Date(k.last_used_at).toLocaleString("pt-BR")}`}
-                          </p>
-                        </div>
-                      </div>
-                      {k.revoked ? (
-                        <span className="text-sm text-muted-foreground shrink-0">
-                          Revogada
-                        </span>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive shrink-0"
-                          onClick={() => setRevokeId(k.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {keys && keys.length > 0 && (
-                <div className="p-4 border-t border-border/60">
-                  <Button onClick={() => setCreateOpen(true)} size="sm">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Nova chave
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -313,10 +311,11 @@ function ApiKeysTab() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2 rounded-lg bg-muted p-3 font-mono text-sm break-all">
-            <span className="flex-1 select-all">{createdKey?.api_key}</span>
+            <span className="min-w-0 flex-1 select-all break-all">{createdKey?.api_key}</span>
             <Button
               size="icon"
               variant="ghost"
+              aria-label="Copiar chave"
               onClick={() => createdKey && copyKey(createdKey.api_key)}
             >
               {copied ? (
@@ -419,6 +418,13 @@ export default function Integracoes() {
     queryKey: ["integrations", "whatsapp", "usage"],
     queryFn: () => whatsappApi.getUsage(),
     enabled: !!whatsappConnection?.connected,
+    retry: false,
+  });
+
+  const { data: apiKeysSummary } = useQuery({
+    queryKey: ["integrations", "api-keys"],
+    queryFn: () => integrationsApi.listApiKeys(),
+    enabled: canUseWhatsAppAndNotifications,
     retry: false,
   });
 
@@ -619,14 +625,33 @@ export default function Integracoes() {
     />
   );
 
+  const pairingInProgress = pairingActive || whatsappStartMutation.isPending;
+  const whatsappStatus: "connected" | "disconnected" | "attention" = whatsappConnected
+    ? webhookWarning
+      ? "attention"
+      : "connected"
+    : pairingInProgress || webhookWarning
+      ? "attention"
+      : "disconnected";
+  const whatsappStatusLabel = !whatsappConnected && pairingInProgress ? "Aguardando QR" : undefined;
+  const whatsappSummary = whatsappConnected
+    ? "O assistente atende seus clientes pelo WhatsApp."
+    : "Conecte seu número para o assistente atender e agendar pelo WhatsApp.";
+  const activeApiKeys = (apiKeysSummary ?? []).filter((k) => !k.revoked).length;
+
+  const goToStep = (step: string) => {
+    handleStepChange(step);
+    requestAnimationFrame(() =>
+      document.getElementById("integracoes-config")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="max-md:hidden">
-        <h1 className="text-2xl font-semibold text-foreground">
-          Integrações
-        </h1>
-        <p className="mt-1 flex items-center gap-1 text-muted-foreground">
-          WhatsApp, horários e chaves.
+    <div className="min-w-0 space-y-4">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold text-foreground max-md:hidden">Integrações</h1>
+        <p className="flex items-center gap-1 text-sm text-muted-foreground md:text-base">
+          Conecte o WhatsApp e libere o acesso de outras ferramentas.
           <InfoHint
             text={
               nativeAiUiEnabled
@@ -635,9 +660,36 @@ export default function Integracoes() {
             }
           />
         </p>
+      </header>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <IntegrationCard
+          icon={<MessageCircle className="h-5 w-5" aria-hidden />}
+          name="WhatsApp"
+          summary={whatsappSummary}
+          status={whatsappStatus}
+          statusLabel={whatsappStatusLabel}
+          action={
+            <Button type="button" variant={whatsappConnected ? "outline" : "default"} onClick={() => goToStep("connect")}>
+              {whatsappConnected ? "Gerenciar conexão" : pairingInProgress ? "Continuar conexão" : "Conectar WhatsApp"}
+            </Button>
+          }
+        />
+        <IntegrationCard
+          icon={<Webhook className="h-5 w-5" aria-hidden />}
+          name="n8n e chaves de API"
+          summary="Chaves para outras ferramentas, como o n8n, acessarem sua barbearia."
+          status={activeApiKeys > 0 ? "connected" : "disconnected"}
+          statusLabel={activeApiKeys > 0 ? `${activeApiKeys} ${activeApiKeys === 1 ? "chave" : "chaves"}` : undefined}
+          action={
+            <Button type="button" variant="outline" onClick={() => goToStep("api-keys")}>
+              {activeApiKeys > 0 ? "Gerenciar chaves" : "Criar chave"}
+            </Button>
+          }
+        />
       </div>
 
-      <div className="rounded-xl border border-border/80 bg-card/50 overflow-hidden min-h-0">
+      <div id="integracoes-config" className="min-h-0 min-w-0 scroll-mt-4 overflow-hidden rounded-xl border border-border/70 bg-card">
         <WhatsAppSetupStepper
           connectStepContent={connectStepContent}
           apiKeysContent={<ApiKeysTab />}

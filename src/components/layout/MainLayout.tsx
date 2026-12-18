@@ -50,7 +50,13 @@ export function MainLayout({ children }: MainLayoutProps) {
             </Button>
           </SheetTrigger>
           {/* No mobile: drawer em tela cheia para não deixar "resto" de conteúdo; em md+ não usado (sidebar fixa) */}
-          <SheetContent side="left" className="w-full max-w-[100vw] p-0 md:w-64 md:max-w-sm" aria-describedby="sheet-menu-desc">
+          {/* Arrastar para a esquerda fecha (gesto nativo, ver useSwipeToDismiss em SheetContent). */}
+          <SheetContent
+            side="left"
+            swipeToClose
+            className="w-full max-w-[100vw] p-0 pt-[env(safe-area-inset-top)] md:w-64 md:max-w-sm"
+            aria-describedby="sheet-menu-desc"
+          >
             <SheetHeader className="sr-only">
               <SheetTitle>Menu de navegação</SheetTitle>
               <SheetDescription id="sheet-menu-desc">

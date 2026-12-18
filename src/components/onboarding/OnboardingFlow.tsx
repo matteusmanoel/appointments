@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ListChecks, Plus, Sparkles, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { BrainCircuit, CheckCircle2, ListChecks, Plus, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,10 @@ import { toastError } from "@/lib/toast-helpers";
 import { TypeformShell } from "./TypeformShell";
 import { WhatsAppPairingStep } from "./WhatsAppPairingStep";
 import { AiSetupChat } from "./AiSetupChat";
+import { LoadingIntro } from "@/components/LoadingIntro";
+
+/** Rota da tela de Inteligência (ver App.tsx). */
+export const INTELIGENCIA_ROUTE = "/app/inteligencia";
 
 type Props = { onFinish: () => void };
 
@@ -52,7 +57,8 @@ export function OnboardingFlow({ onFinish }: Props) {
   const steps = useMemo(() => onboardingSteps({ pro }), [pro]);
   const barbershopId = profile?.barbershop_id;
 
-  const [phase, setPhase] = useState<"intro" | "steps" | "ai">("intro");
+  const navigate = useNavigate();
+  const [phase, setPhase] = useState<"intro" | "steps" | "ai" | "celebrate" | "success">("intro");
   const [index, setIndex] = useState(0);
   const step = steps[Math.min(index, steps.length - 1)];
 
@@ -101,6 +107,12 @@ export function OnboardingFlow({ onFinish }: Props) {
   // connect
   const [pairConnected, setPairConnected] = useState(false);
   const onPairState = useCallback((s: { connected: boolean }) => setPairConnected(s.connected), []);
+  // Conectou: replay do vídeo de abertura e, em seguida, a tela de sucesso.
+  const onPairConnected = useCallback(() => {
+    setPairConnected(true);
+    markOnboardingDone(barbershopId);
+    setPhase("celebrate");
+  }, [barbershopId]);
 
   const finish = useCallback(() => {
     markOnboardingDone(barbershopId);
@@ -211,6 +223,50 @@ export function OnboardingFlow({ onFinish }: Props) {
     onError: (e) => toastError(e instanceof Error ? e.message : "Não foi possível salvar."),
   });
 
+  if (phase === "celebrate") {
+    return (
+      <div className="h-[100dvh] w-full bg-[#070709]">
+        <LoadingIntro open onDone={() => setPhase("success")} />
+      </div>
+    );
+  }
+
+  if (phase === "success") {
+    return (
+      <TypeformShell
+        progress={1}
+        stepKey="success"
+        title="WhatsApp conectado!"
+        hint="Sua assistente já pode atender os clientes da barbearia pelo WhatsApp."
+        primaryLabel="Ir para Inteligência"
+        onPrimary={() => {
+          finish();
+          navigate(INTELIGENCIA_ROUTE);
+        }}
+      >
+        <div
+          role="status"
+          data-testid="whatsapp-connected-success"
+          className="flex flex-col items-center gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-8 text-center"
+        >
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 ring-8 ring-emerald-500/10 animate-in zoom-in-50 duration-500 motion-reduce:animate-none dark:text-emerald-400">
+            <CheckCircle2 className="h-11 w-11" aria-hidden />
+          </span>
+          <div className="space-y-1">
+            <p className="text-lg font-semibold">Tudo pronto</p>
+            <p className="text-sm text-muted-foreground">
+              Acompanhe conversas, próximos atendimentos e lembretes em tempo real na tela de Inteligência.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground">
+            <BrainCircuit className="h-3.5 w-3.5 text-primary" aria-hidden />
+            Inteligência ativa
+          </span>
+        </div>
+      </TypeformShell>
+    );
+  }
+
   if (phase === "ai") {
     return (
       <AiSetupChat
@@ -269,6 +325,7 @@ export function OnboardingFlow({ onFinish }: Props) {
 
   if (step === "whatsapp") {
     disabled = !normalizeBrazilWhatsApp(phone);
+    hint = "Obrigatório: é por ele que a assistente atende seus clientes. Informe DDD + número.";
     body = (
       <div className="space-y-2">
         <Input
@@ -283,9 +340,20 @@ export function OnboardingFlow({ onFinish }: Props) {
           }}
           onKeyDown={(e) => e.key === "Enter" && !disabled && save.mutate()}
           placeholder="(45) 99999-9999"
+          required
+          aria-required="true"
+          aria-invalid={phoneTouched && disabled ? true : undefined}
           className="h-14 text-lg"
         />
-        {phoneError && <p role="alert" className="text-sm text-destructive">{phoneError}</p>}
+        {phoneError ? (
+          <p role="alert" className="text-sm text-destructive">{phoneError}</p>
+        ) : (
+          phoneTouched &&
+          disabled &&
+          phone.replace(/\D/g, "").length >= 10 && (
+            <p className="text-sm text-destructive">Número inválido. Use DDD + número.</p>
+          )
+        )}
       </div>
     );
   } else if (step === "barbers") {
@@ -418,7 +486,7 @@ export function OnboardingFlow({ onFinish }: Props) {
     disabled = days.length === 0 || !openAt || !closeAt || openAt >= closeAt;
     body = (
       <div className="space-y-5">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Dias de funcionamento">
+        <div className="grid w-full grid-cols-7 gap-1.5" role="group" aria-label="Dias de funcionamento">
           {DAYS.map((d) => {
             const on = days.includes(d.key);
             return (
@@ -428,7 +496,7 @@ export function OnboardingFlow({ onFinish }: Props) {
                 aria-pressed={on}
                 onClick={() => setDays((l) => (on ? l.filter((k) => k !== d.key) : [...l, d.key]))}
                 className={cn(
-                  "min-h-12 min-w-14 rounded-full border px-4 text-sm font-medium transition-colors",
+                  "flex h-12 min-w-0 items-center justify-center rounded-xl border px-0 text-xs font-semibold transition-colors touch-manipulation sm:text-sm",
                   on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground",
                 )}
               >
@@ -437,24 +505,36 @@ export function OnboardingFlow({ onFinish }: Props) {
             );
           })}
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1 text-sm text-muted-foreground">
-            Abre
-            <Input type="time" value={openAt} onChange={(e) => setOpenAt(e.target.value)} className="h-12 text-base text-foreground" />
-          </label>
-          <label className="space-y-1 text-sm text-muted-foreground">
-            Fecha
-            <Input type="time" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} className="h-12 text-base text-foreground" />
-          </label>
+        <div className="grid w-full grid-cols-2 gap-3">
+          {(
+            [
+              { label: "Abre", value: openAt, set: setOpenAt },
+              { label: "Fecha", value: closeAt, set: setCloseAt },
+            ] as const
+          ).map((f) => (
+            <label key={f.label} className="flex min-w-0 flex-col gap-1.5 text-sm text-muted-foreground">
+              {f.label}
+              <Input
+                type="time"
+                value={f.value}
+                onChange={(e) => f.set(e.target.value)}
+                // iOS Safari impõe largura mínima ao input time: appearance-none + min-w-0 evitam vazar.
+                className="h-12 w-full min-w-0 max-w-full appearance-none px-3 text-center text-base tabular-nums text-foreground [&::-webkit-date-and-time-value]:text-center"
+              />
+            </label>
+          ))}
         </div>
+        {openAt && closeAt && openAt >= closeAt && (
+          <p role="alert" className="text-sm text-destructive">O horário de fechamento precisa ser depois da abertura.</p>
+        )}
       </div>
     );
   } else {
-    hint = "Opcional agora, dá para fazer depois.";
+    hint = "Último passo: conecte o WhatsApp para a assistente começar a atender.";
     body = (
       <WhatsAppPairingStep
         initialPhone={normalizeBrazilWhatsApp(phone) ?? phone}
-        onConnected={() => setPairConnected(true)}
+        onConnected={onPairConnected}
         onStateChange={onPairState}
       />
     );
@@ -472,8 +552,7 @@ export function OnboardingFlow({ onFinish }: Props) {
       primaryLabel={isLast ? "Concluir" : "Continuar"}
       primaryDisabled={isConnect ? !pairConnected : disabled}
       primaryLoading={save.isPending}
-      onPrimary={() => (isConnect ? finish() : save.mutate())}
-      secondary={isConnect && !pairConnected ? { label: "Concluir depois", onClick: finish } : undefined}
+      onPrimary={() => (isConnect ? onPairConnected() : save.mutate())}
     >
       {body}
     </TypeformShell>
