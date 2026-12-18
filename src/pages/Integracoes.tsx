@@ -28,6 +28,7 @@ import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
 import { WhatsAppSetupStepper, TAB_CONFIG } from "@/components/whatsapp/WhatsAppSetupStepper";
 import { ConnectTab } from "@/components/whatsapp/ConnectTab";
 import { nativeAiUiEnabled, NATIVE_AI_ONLY_STEPS } from "@/lib/native-ai-ui";
+import { isIntegrationTabHidden, DEV_HIDDEN_INTEGRATION_TABS, showInDevelopmentFeatures } from "@/lib/feature-flags";
 
 function ApiKeysTab() {
   const queryClient = useQueryClient();
@@ -211,7 +212,7 @@ function ApiKeysTab() {
                   <EmptyState
                     icon={<Key className="h-12 w-12" strokeWidth={1.5} />}
                     title="Nenhuma chave de API"
-                    description="Crie uma chave para usar no n8n ou outras integrações."
+                    description="Crie uma chave para o n8n."
                     action={
                       <Button onClick={() => setCreateOpen(true)} size="sm">
                         <Plus className="h-4 w-4 mr-2" />
@@ -357,10 +358,11 @@ export default function Integracoes() {
     searchParams.get("step") ??
     (openDiagnostic && nativeAiUiEnabled ? "preview" : "connect");
   const stepFromConfig = TAB_CONFIG.some((t) => t.id === stepParam) ? stepParam : "connect";
-  const validStep =
-    !nativeAiUiEnabled && (NATIVE_AI_ONLY_STEPS as readonly string[]).includes(stepFromConfig)
-      ? "connect"
-      : stepFromConfig;
+  // Passo oculto (nativo-only OU em desenvolvimento) cai de volta para "Conectar".
+  const stepHidden = (id: string): boolean =>
+    (!nativeAiUiEnabled && (NATIVE_AI_ONLY_STEPS as readonly string[]).includes(id)) ||
+    isIntegrationTabHidden(id);
+  const validStep = stepHidden(stepFromConfig) ? "connect" : stepFromConfig;
 
   const [webhookWarning, setWebhookWarning] = useState("");
   const [testTo, setTestTo] = useState("");
@@ -380,16 +382,17 @@ export default function Integracoes() {
   }, [canUseWhatsAppAndNotifications, validStep, navigate]);
 
   useEffect(() => {
-    if (nativeAiUiEnabled) return;
     const raw = searchParams.get("step");
     const diag = searchParams.get("openDiagnostic") === "1";
     const mustRedirect =
-      (raw != null && (NATIVE_AI_ONLY_STEPS as readonly string[]).includes(raw)) || diag;
+      (raw != null && stepHidden(raw)) || (diag && !nativeAiUiEnabled);
     if (!mustRedirect) return;
     const next = new URLSearchParams(searchParams);
     next.set("step", "connect");
     next.delete("openDiagnostic");
     navigate({ pathname: "/app/integracoes", search: next.toString() }, { replace: true });
+    // stepHidden é puro e estável para o build; depende só de searchParams.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, navigate]);
 
   const { data: whatsappConnection, isLoading: whatsappLoading } = useQuery({
@@ -643,7 +646,10 @@ export default function Integracoes() {
           value={validStep}
           onValueChange={handleStepChange}
           openDiagnosticFromInbox={nativeAiUiEnabled && searchParams.get("openDiagnostic") === "1"}
-          hiddenStepIds={nativeAiUiEnabled ? [] : NATIVE_AI_ONLY_STEPS}
+          hiddenStepIds={[
+            ...(nativeAiUiEnabled ? [] : NATIVE_AI_ONLY_STEPS),
+            ...(showInDevelopmentFeatures ? [] : DEV_HIDDEN_INTEGRATION_TABS),
+          ]}
           enabled
         />
       </div>

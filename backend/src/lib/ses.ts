@@ -335,6 +335,66 @@ ${supportContactPlain()}
   );
 }
 
+export type PasswordOtpEmailParams = {
+  to: string;
+  appUrl: string;
+  code: string;
+  ttlMinutes: number;
+};
+
+/** Envia o código OTP de recuperação de acesso por e-mail (método secundário). */
+export async function sendPasswordOtpEmail(params: PasswordOtpEmailParams): Promise<void> {
+  const from = mailFrom();
+  const textBody = `
+Olá,
+
+Seu código de recuperação de acesso NavalhIA é: ${params.code}
+
+Ele vale por ${params.ttlMinutes} minutos e só pode ser usado uma vez. Não compartilhe com ninguém.
+
+Se você não pediu a recuperação de acesso, ignore este e-mail. Sua senha atual continua válida.
+
+${supportContactPlain()}
+`.trim();
+
+  const bodyHtml = `
+    <p style="margin: 0 0 12px 0;">Olá,</p>
+    <p style="margin: 0 0 16px 0;">Use o código abaixo para recuperar o acesso à sua conta NavalhIA. Ele vale por ${params.ttlMinutes} minutos e só pode ser usado uma vez.</p>
+    <p style="margin: 0 0 8px 0; text-align:center;">
+      <span style="display:inline-block; font-size:32px; letter-spacing:10px; font-weight:700; color:#FFFFFF; background:#2d2d2d; border-radius:10px; padding:14px 22px;">${escapeHtml(params.code)}</span>
+    </p>
+  `.trim();
+
+  const footerHtml = `
+    Se você não pediu a recuperação de acesso, ignore este e-mail. Sua senha atual continua válida.
+    ${supportEmailHtml()}
+  `.trim();
+
+  const htmlBody = buildEmailLayout({
+    baseUrl: params.appUrl,
+    title: "Código de recuperação",
+    bodyHtml,
+    buttonText: "Abrir NavalhIA",
+    buttonUrl: `${ensureNoTrailingSlash(params.appUrl)}/login`,
+    footerHtml,
+  });
+
+  await ses.send(
+    new SendEmailCommand({
+      Source: from,
+      ReplyToAddresses: [SUPPORT_EMAIL],
+      Destination: { ToAddresses: [params.to] },
+      Message: {
+        Subject: { Data: "Código de recuperação - NavalhIA" },
+        Body: {
+          Text: { Data: textBody },
+          Html: { Data: htmlBody },
+        },
+      },
+    })
+  );
+}
+
 export type PaymentFailedEmailParams = {
   to: string;
   barbershopName: string;

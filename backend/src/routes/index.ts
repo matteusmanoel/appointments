@@ -16,6 +16,7 @@ import { webhooksRouter } from "./webhooks.js";
 import { integrationsRouter } from "./integrations.js";
 import { plansRouter } from "./plans.js";
 import { intelligenceRouter } from "./intelligence.js";
+import { onboardingRouter } from "./onboarding.js";
 
 export const apiRouter = Router();
 
@@ -36,3 +37,4 @@ apiRouter.use("/tools", toolsRouter);
 apiRouter.use("/webhooks", webhooksRouter);
 apiRouter.use("/plans", plansRouter);
 apiRouter.use("/intelligence", intelligenceRouter);
+apiRouter.use("/onboarding", onboardingRouter);

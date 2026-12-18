@@ -194,18 +194,14 @@ export default function Dashboard() {
           <div>
             <h1 className="page-title">Salve, {greetingName}! 👋</h1>
             <p className="page-subtitle max-md:hidden">
-              {isRange
-                ? "Resumo do período selecionado."
-                : "Agenda organizada para hoje."}{" "}
               {appointmentsError ? (
-                "Não foi possível carregar os atendimentos agora."
+                "Não foi possível carregar os atendimentos."
               ) : (
                 <>
-                  Você tem{" "}
                   <span className="font-medium text-foreground">
                     {countPeriod} atendimentos
                   </span>{" "}
-                  confirmados.
+                  confirmados {isRange ? "no período" : "hoje"}.
                 </>
               )}
             </p>

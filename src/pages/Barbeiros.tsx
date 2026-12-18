@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Plus, Clock, Scissors } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
+import { GuideCard, GuideCardRow } from "@/components/guide/GuideCard";
 import { ErrorState } from "@/components/ErrorState";
 import { barbersApi } from "@/lib/api";
 import { formatPhoneBR, parsePhoneBR } from "@/lib/input-masks";
@@ -272,9 +273,7 @@ export default function Barbeiros() {
         <div className="mb-8 hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
           <div className="page-header mb-0">
             <h1 className="page-title">Barbeiros</h1>
-            <p className="page-subtitle">
-              Gerencie sua equipe de profissionais
-            </p>
+            <p className="page-subtitle">Sua equipe</p>
           </div>
           <Button
             className="btn-accent w-full md:w-fit"
@@ -390,17 +389,27 @@ export default function Barbeiros() {
           </div>
         )}
         {!isLoading && !error && barbers.length === 0 && (
-          <EmptyState
-            icon={<Scissors className="h-12 w-12" strokeWidth={1.5} />}
-            title="Nenhum barbeiro cadastrado"
-            description="Cadastre os barbeiros da equipe para organizar a agenda."
-            action={
-              <Button onClick={openCreate} className="mt-2">
-                <Plus className="h-4 w-4 mr-2" />
-                Cadastrar barbeiro
-              </Button>
-            }
-          />
+          <div className="space-y-4">
+            <EmptyState
+              icon={<Scissors className="h-12 w-12" strokeWidth={1.5} />}
+              title="Nenhum barbeiro cadastrado"
+              action={
+                <Button onClick={openCreate} className="mt-2">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Cadastrar barbeiro
+                </Button>
+              }
+            />
+            <GuideCardRow>
+              <GuideCard
+                id="barbeiros-equipe"
+                dismissible
+                icon={<Scissors />}
+                title="Equipe = agenda organizada"
+                hint="Cadastre cada barbeiro para dividir horários e comissões."
+              />
+            </GuideCardRow>
+          </div>
         )}
       </div>
 
