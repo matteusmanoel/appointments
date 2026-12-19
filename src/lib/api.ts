@@ -187,7 +187,7 @@ export const authApi = {
   setFirstPassword: (newPassword: string) =>
     api<void>("/api/auth/first-password", { method: "POST", body: JSON.stringify({ new_password: newPassword }) }),
   login: (email: string, password: string) =>
-    api<{ token: string; profile: AuthProfile }>(
+    api<{ token: string; profile: AuthProfile; /** Mesmo payload de GET /api/auth/me (backends novos). */ me?: AuthProfile }>(
       "/api/auth/login",
       { method: "POST", body: JSON.stringify({ email, password }) }
     ),

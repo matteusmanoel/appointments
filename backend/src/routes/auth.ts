@@ -60,35 +60,40 @@ const forgotPasswordRateLimit = rateLimit({
 
 export const authRouter = Router();
 
-authRouter.get("/me", requireJwt, async (req: Request, res: Response): Promise<void> => {
-  res.setHeader("Cache-Control", "no-store");
-  const profileId = req.auth?.profileId;
-  if (!profileId) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
-  const r = await pool.query(
-    `SELECT p.id, p.email, p.full_name, p.barbershop_id, p.role, p.must_change_password,
-            COALESCE(b.billing_plan, 'pro') AS billing_plan
-     FROM public.profiles p
-     LEFT JOIN public.barbershops b ON b.id = p.barbershop_id
-     WHERE p.id = $1`,
-    [profileId]
-  );
-  if (r.rows.length === 0) {
-    res.status(401).json({ error: "Profile not found" });
-    return;
-  }
-  const row = r.rows[0];
-  const barbershopsRows = await pool.query<{ id: string; name: string; slug: string | null; billing_plan: string | null }>(
-    `SELECT b.id, b.name, b.slug, b.billing_plan
-     FROM public.barbershops b
-     INNER JOIN public.account_memberships am ON am.account_id = b.account_id
-     WHERE am.profile_id = $1
-     ORDER BY b.name`,
-    [profileId]
-  );
-  const barbershops = barbershopsRows.rows.length > 0
+type AuthProfileRow = {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  barbershop_id: string | null;
+  role: string;
+  must_change_password: boolean | null;
+  billing_plan: string | null;
+};
+
+type AuthBarbershopItem = { id: string; name: string; slug: string | undefined; billing_plan: string };
+
+/**
+ * Monta o payload de GET /api/auth/me (também devolvido em POST /api/auth/login para o app hidratar a sessão
+ * sem chamadas extras). As consultas independentes (unidades da conta + aviso de cobrança) rodam em paralelo.
+ */
+async function buildAuthProfilePayload(
+  row: AuthProfileRow,
+  profileId: string,
+  currentBarbershopId: string | null
+): Promise<Record<string, unknown>> {
+  const billingShopId = currentBarbershopId ?? row.barbershop_id;
+  const [barbershopsRows, billingAlert] = await Promise.all([
+    pool.query<{ id: string; name: string; slug: string | null; billing_plan: string | null }>(
+      `SELECT b.id, b.name, b.slug, b.billing_plan
+       FROM public.barbershops b
+       INNER JOIN public.account_memberships am ON am.account_id = b.account_id
+       WHERE am.profile_id = $1
+       ORDER BY b.name`,
+      [profileId]
+    ),
+    billingAlertFor(billingShopId),
+  ]);
+  const barbershops: AuthBarbershopItem[] = barbershopsRows.rows.length > 0
     ? barbershopsRows.rows.map((x) => ({ id: x.id, name: x.name, slug: x.slug ?? undefined, billing_plan: x.billing_plan ?? "pro" }))
     : (row.barbershop_id
         ? [{ id: row.barbershop_id, name: "", slug: undefined, billing_plan: row.billing_plan ?? "pro" }]
@@ -103,11 +108,9 @@ authRouter.get("/me", requireJwt, async (req: Request, res: Response): Promise<v
       barbershops[0].slug = bRow.rows[0].slug ?? undefined;
     }
   }
-  // Current barbershop comes from JWT (switch context), not from profile row, so the selector shows the active unit after switch
-  const currentBarbershopId = req.auth?.barbershopId ?? row.barbershop_id;
   const billingPlanForCurrent =
     barbershops.find((b) => b.id === currentBarbershopId)?.billing_plan ?? row.billing_plan ?? "pro";
-  res.json({
+  return {
     id: row.id,
     email: row.email,
     full_name: row.full_name,
@@ -115,9 +118,34 @@ authRouter.get("/me", requireJwt, async (req: Request, res: Response): Promise<v
     role: row.role,
     must_change_password: Boolean(row.must_change_password),
     billing_plan: billingPlanForCurrent,
-    billing_alert: await billingAlertFor(currentBarbershopId),
+    billing_alert: billingAlert,
     barbershops,
-  });
+  };
+}
+
+authRouter.get("/me", requireJwt, async (req: Request, res: Response): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  const profileId = req.auth?.profileId;
+  if (!profileId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const r = await pool.query<AuthProfileRow>(
+    `SELECT p.id, p.email, p.full_name, p.barbershop_id, p.role, p.must_change_password,
+            COALESCE(b.billing_plan, 'pro') AS billing_plan
+     FROM public.profiles p
+     LEFT JOIN public.barbershops b ON b.id = p.barbershop_id
+     WHERE p.id = $1`,
+    [profileId]
+  );
+  if (r.rows.length === 0) {
+    res.status(401).json({ error: "Profile not found" });
+    return;
+  }
+  const row = r.rows[0];
+  // Current barbershop comes from JWT (switch context), not from profile row, so the selector shows the active unit after switch
+  const currentBarbershopId = req.auth?.barbershopId ?? row.barbershop_id;
+  res.json(await buildAuthProfilePayload(row, profileId, currentBarbershopId));
 });
 
 authRouter.post("/login", async (req: Request, res: Response): Promise<void> => {
@@ -158,18 +186,39 @@ authRouter.post("/login", async (req: Request, res: Response): Promise<void> => 
       email: row.email ?? email,
     };
     const token = jwt.sign(payload, config.jwtSecret, { expiresIn: config.jwtExpiresIn } as jwt.SignOptions);
-    res.json({
-      token,
-      profile: {
-        id: row.id,
-        email,
-        full_name: row.full_name,
-        barbershop_id: row.barbershop_id,
-        role: row.role,
-        must_change_password: Boolean(row.must_change_password),
-        billing_plan: row.billing_plan ?? "pro",
-      },
-    });
+    // Campos antigos mantidos exatamente como antes (clientes antigos não quebram). `me` traz o MESMO payload de
+    // GET /api/auth/me, para o app hidratar a sessão sem 2 chamadas extras depois do login.
+    const legacyProfile = {
+      id: row.id,
+      email,
+      full_name: row.full_name,
+      barbershop_id: row.barbershop_id,
+      role: row.role,
+      must_change_password: Boolean(row.must_change_password),
+      billing_plan: row.billing_plan ?? "pro",
+    };
+    let me: Record<string, unknown> | undefined;
+    try {
+      me = await buildAuthProfilePayload(
+        {
+          id: row.id,
+          email: row.email ?? null,
+          full_name: row.full_name,
+          barbershop_id: row.barbershop_id,
+          role: row.role,
+          must_change_password: row.must_change_password,
+          billing_plan: row.billing_plan,
+        },
+        row.id,
+        row.barbershop_id
+      );
+      // /me devolve o e-mail gravado no perfil; mantém o mesmo valor.
+      me.email = row.email;
+    } catch (err) {
+      // Hidratação é otimização: se falhar, o login continua válido e o app busca /me como antes.
+      console.warn("[auth/login] profile hydration failed:", err instanceof Error ? err.message : err);
+    }
+    res.json({ token, profile: legacyProfile, ...(me ? { me } : {}) });
   } catch (err) {
     console.error("[auth/login] error:", err);
     res.status(500).json({ error: "Login failed. Try again or contact support." });
