@@ -6,6 +6,7 @@ import { requireToolsKey, getBarbershopId } from "../middleware/auth.js";
 import { validateUuidIds } from "../lib/uuid.js";
 import { isLockTimeout, LOCK_BUSY_MESSAGE, lockBarberDay } from "../lib/booking-lock.js";
 import { requireTenantRefs } from "../lib/tenant-refs.js";
+import { assertBarbershopOpenForSlot } from "../lib/business-hours-guard.js";
 
 async function resolveBarbershopId(req: Request): Promise<string | null> {
   try {
@@ -205,6 +206,16 @@ toolsRouter.post("/create_appointment", async (req: Request, res: Response): Pro
     await client.query("BEGIN");
     // Mesmo lock por barbeiro/dia do painel, do link público e do agente; conflito conferido DENTRO do lock.
     await lockBarberDay(client, barber_id, date);
+    const hoursCheck = await assertBarbershopOpenForSlot(
+      barbershopId,
+      { date, time: timeNorm, durationMinutes: totalDuration },
+      client
+    );
+    if (!hoursCheck.ok) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: hoursCheck.message, code: hoursCheck.code });
+      return;
+    }
     const conflictCheck = await client.query(
       `SELECT 1 FROM public.appointments
        WHERE barbershop_id = $1 AND barber_id = $2 AND scheduled_date = $3::date AND status NOT IN ('cancelled', 'no_show')

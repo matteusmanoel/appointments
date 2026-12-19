@@ -1,4 +1,5 @@
 import { pool } from "../db.js";
+import { assertBarbershopOpenForSlot } from "../lib/business-hours-guard.js";
 import { isLockTimeout, lockBarberDay } from "../lib/booking-lock.js";
 import { validateUuidIds, isValidUuid } from "../lib/uuid.js";
 import { getSimulatedNow, wallClockFrom } from "./simulator/clock.js";
@@ -1385,6 +1386,19 @@ export async function createAppointment(
     };
   }
 
+  // Dia fechado / fora do expediente: o agente não pode gravar mesmo que pule o check_availability.
+  const hoursCheck = await assertBarbershopOpenForSlot(barbershopId, {
+    date: params.date,
+    time: timeNorm,
+    durationMinutes: totalDuration,
+  });
+  if (!hoursCheck.ok) {
+    return {
+      error: hoursCheck.message,
+      code: "OUT_OF_HOURS" as const,
+      message: `${hoursCheck.message} Ofereça 2–3 alternativas em dias/horários de funcionamento com get_next_slots ou check_availability.`,
+    };
+  }
   const conflictCheck = await pool.query(
     `SELECT 1 FROM public.appointments a
      WHERE a.barbershop_id = $1 AND a.barber_id = $2 AND a.scheduled_date = $3::date
@@ -2006,6 +2020,19 @@ export async function rescheduleAppointmentByAgent(
   try {
     await txc.query("BEGIN");
     await lockBarberDay(txc, barberId, params.date);
+    const hoursCheck = await assertBarbershopOpenForSlot(
+      barbershopId,
+      { date: params.date, time: timeNorm, durationMinutes: nextDuration },
+      txc,
+    );
+    if (!hoursCheck.ok) {
+      await txc.query("ROLLBACK");
+      return {
+        error: hoursCheck.message,
+        code: "OUT_OF_HOURS" as const,
+        message: `${hoursCheck.message} Ofereça 2–3 alternativas em dias/horários de funcionamento com get_next_slots ou check_availability.`,
+      };
+    }
     const conflictCheck = await txc.query(
       `SELECT 1 FROM public.appointments
      WHERE barbershop_id = $1 AND barber_id = $2 AND scheduled_date = $3::date AND status NOT IN ('cancelled', 'no_show') AND id != $4
