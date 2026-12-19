@@ -200,19 +200,25 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify({ token, new_password: newPassword }),
     }),
-  /** Pede um código OTP (WhatsApp principal, e-mail secundário). Devolve o canal usado e um destino mascarado. */
-  requestOtp: (email: string, channel: OtpChannel) =>
+  /**
+   * Pede um código OTP. WhatsApp (principal): informe `phone` (número vinculado à conta).
+   * E-mail (secundário): informe `email` com channel "email". Devolve o canal usado e um destino mascarado.
+   */
+  requestOtp: (identifier: OtpIdentifier, channel: OtpChannel) =>
     api<{ sent: boolean; channel: OtpChannel; destination_mask: string | null }>("/api/auth/otp/request", {
       method: "POST",
-      body: JSON.stringify({ email, channel }),
+      body: JSON.stringify({ ...identifier, channel }),
     }),
-  /** Verifica o código OTP e define a nova senha. */
-  verifyOtp: (email: string, code: string, newPassword: string) =>
+  /** Verifica o código OTP e define a nova senha (pelo número vinculado ou pelo e-mail). */
+  verifyOtp: (identifier: OtpIdentifier, code: string, newPassword: string) =>
     api<void>("/api/auth/otp/verify", {
       method: "POST",
-      body: JSON.stringify({ email, code, new_password: newPassword }),
+      body: JSON.stringify({ ...identifier, code, new_password: newPassword }),
     }),
 };
+
+/** Identificador da conta na recuperação: número de WhatsApp vinculado (principal) ou e-mail (secundário). */
+export type OtpIdentifier = { phone: string; email?: never } | { email: string; phone?: never };
 
 export type OtpChannel = "whatsapp" | "email";
 
