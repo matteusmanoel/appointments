@@ -115,6 +115,40 @@ export async function objectExists(key: string): Promise<boolean> {
   }
 }
 
+/**
+ * Upload direto de um objeto (ex.: foto de perfil de cliente copiada do WhatsApp).
+ */
+export async function putObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  if (!bucket) throw new Error("KNOWLEDGE_S3_BUCKET is not set");
+  await getClient().send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+      CacheControl: "public, max-age=86400",
+    })
+  );
+}
+
+/** Content-Type gravado no objeto (para servir pela rota pública). */
+export async function getObjectWithType(
+  key: string
+): Promise<{ body: Buffer; contentType: string | null } | null> {
+  if (!bucket) throw new Error("KNOWLEDGE_S3_BUCKET is not set");
+  try {
+    const response = await getClient().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    const body = response.Body;
+    if (!body) return null;
+    const bytes = await (body as unknown as { transformToByteArray(): Promise<Uint8Array> }).transformToByteArray();
+    return { body: Buffer.from(bytes), contentType: response.ContentType ?? null };
+  } catch (e) {
+    const err = e as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (err.name === "NoSuchKey" || err.name === "NotFound" || err.$metadata?.httpStatusCode === 404) return null;
+    throw e;
+  }
+}
+
 export function isKnowledgeStorageConfigured(): boolean {
   return Boolean(bucket);
 }

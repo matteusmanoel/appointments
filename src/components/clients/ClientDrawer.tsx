@@ -26,7 +26,7 @@ import {
   Brain,
   Scissors,
 } from "lucide-react";
-import { clientsApi, whatsappApi, type Client, type ClientMemory } from "@/lib/api";
+import { ApiError, clientsApi, whatsappApi, type Client, type ClientMemory } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
@@ -320,7 +320,13 @@ function ClientIdentity({ client }: { client: Client }) {
       queryClient.invalidateQueries({ queryKey: ["clients"] });
       toastSuccess("Foto do WhatsApp atualizada.");
     },
-    onError: () => toastError("Não foi possível buscar a foto do WhatsApp."),
+    onError: (err: unknown) => {
+      const msg =
+        err instanceof ApiError && err.message.trim()
+          ? err.message
+          : "Não foi possível buscar a foto do WhatsApp.";
+      toastError(msg);
+    },
   });
 
   const savePhoto = useMutation({

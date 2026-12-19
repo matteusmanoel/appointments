@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { readStoredClientPhoto, verifyClientPhotoSignature } from "../clients/client-photo-storage.js";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { validateSlotForPublicReschedule } from "../ai/tools.js";
@@ -33,6 +34,38 @@ publicRouter.param("token", (_req, res, next, value) => {
   }
   next();
 });
+
+/**
+ * GET /api/public/client-photos/:shop/:client/:sig — serve a foto de perfil copiada do WhatsApp para o S3 privado.
+ * Sem JWT (é usada em <img src>); protegida pela assinatura HMAC gerada no sync.
+ */
+publicRouter.get(
+  "/client-photos/:shop/:client/:sig",
+  async (req: Request, res: Response): Promise<void> => {
+    const shop = String(req.params.shop ?? "");
+    const client = String(req.params.client ?? "");
+    const sig = String(req.params.sig ?? "");
+    if (!verifyClientPhotoSignature(shop, client, sig)) {
+      res.status(404).json({ error: "Foto não encontrada" });
+      return;
+    }
+    try {
+      const obj = await readStoredClientPhoto(shop, client);
+      if (!obj) {
+        res.status(404).json({ error: "Foto não encontrada" });
+        return;
+      }
+      res.setHeader("Content-Type", obj.contentType ?? "image/jpeg");
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.send(obj.body);
+    } catch (e) {
+      console.warn("[client-photo] serve failed:", e instanceof Error ? e.message : e);
+      res.status(502).json({ error: "Não foi possível carregar a foto" });
+    }
+  },
+);
 
 // Rate limit dos endpoints públicos (sem serviço pago; ver lib/rate-limit.ts). Limites ajustáveis por env.
 const sec = (name: string, defSec: number) => envInt(name, defSec) * 1000;
