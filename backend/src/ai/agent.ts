@@ -139,6 +139,8 @@ import {
   resolveBarberFromText,
   resolveMultipleServicesFromText,
   resolveServiceFromText,
+  servicePatchFromResolution,
+  type ServiceResolution,
   resolveCheckServiceIds,
   unknownNamedBarberFromText,
   saveBookingDraft,
@@ -656,11 +658,12 @@ export function resolveServiceForTurn(
   userText: string,
   memoryNames: string[],
   catalog: CatalogService[],
-): { match?: CatalogService; ambiguous?: { simple: CatalogService; combo: CatalogService } } {
+): ServiceResolution {
   const named = resolveServiceFromText(userText, catalog);
-  if (named.match || named.ambiguous) return named;
+  if (named.match || named.matches?.length || named.ambiguous) return named;
   const memoryText = memoryNames.map((n) => n.trim()).filter(Boolean).join(" ");
   const fromMemory = memoryText ? resolveServiceFromText(memoryText, catalog) : {};
+  if (fromMemory.matches?.length) return { matches: fromMemory.matches };
   return fromMemory.match ? { match: fromMemory.match } : named;
 }
 
@@ -1612,6 +1615,7 @@ Leia o último turno do cliente junto com o estado da conversa. Não invente int
 · Planos / assinatura / mensalidade → list_plans antes de responder; "quero pagar/assinar" também send_shop_pix, sem abrir corte.
 · Fila / me avise se liberar → add_to_waitlist. Localização → send_barbershop_location (máx. 1). Expediente → contexto operacional, sem recalcular. Humano → string vazia (handoff).
 · Serviço + data/hora → check_availability. Sem hora → get_next_slots. service_ids: UUID do combo se existir; senão combine UUIDs. Não invente UUID.
+· Cliente pediu mais de um serviço (ex.: corte e barba, corte e sobrancelha): todos entram no mesmo horário (combo do catálogo ou todos os UUIDs). Nunca agende só parte do pedido nem diga que é um serviço por vez.
 · Hora falada de 1 a 8, sem "da manhã", antes da abertura = mesmo horário à tarde (às 6 com abertura às 9h = 18h).
 
 --- FLUXOS CANÔNICOS ---
@@ -2122,6 +2126,12 @@ function detectProposalFromReply(
 ): { service_ids: string[]; service_name: string } | null {
   if (!reply || !services.length) return null;
   const matched = resolveServiceFromText(reply, services);
+  if (matched.matches?.length) {
+    return {
+      service_ids: matched.matches.map((s) => s.id),
+      service_name: matched.matches.map((s) => s.name).join(" + "),
+    };
+  }
   const svc = matched?.match ?? matched?.ambiguous?.simple;
   if (!svc) return null;
   return { service_ids: [svc.id], service_name: svc.name };
@@ -4194,16 +4204,9 @@ export async function runAgent(
           ...lastN.filter((m) => m.role === "user").map((m) => String(m.content ?? "")).reverse(),
         ];
         for (const text of recentUserTexts) {
-          const resolved = resolveServiceFromText(text, catalogServices);
-          if (resolved.match) {
-            bookingDraft = mergeBookingDraft(bookingDraft, {
-              service_ids: [resolved.match.id],
-              service_name: resolved.match.name,
-              total_price:
-                typeof resolved.match.price === "number" && Number.isFinite(resolved.match.price)
-                  ? resolved.match.price
-                  : undefined,
-            });
+          const resolvedPatch = servicePatchFromResolution(resolveServiceFromText(text, catalogServices));
+          if (resolvedPatch) {
+            bookingDraft = mergeBookingDraft(bookingDraft, resolvedPatch);
             break;
           }
         }
@@ -5412,6 +5415,7 @@ export async function runAgent(
             const argServiceId = idKnownToCatalog(args.service_id, catalog);
             const resolvedServices = resolveCheckServiceIds({
               namedMatchId: named.match?.id,
+              namedMatchIds: named.matches?.map((s) => s.id),
               namedAmbiguous: Boolean(named.ambiguous),
               draftServiceIds: bookingDraft.service_ids,
               upcomingServiceIds: upcomingAppointments[0]?.service_ids,
@@ -5462,6 +5466,7 @@ export async function runAgent(
             const argServiceId = idKnownToCatalog(args.service_id, catalog);
             const resolvedServices = resolveCheckServiceIds({
               namedMatchId: named.match?.id,
+              namedMatchIds: named.matches?.map((s) => s.id),
               namedAmbiguous: Boolean(named.ambiguous),
               draftServiceIds: bookingDraft.service_ids,
               upcomingServiceIds: upcomingAppointments[0]?.service_ids?.length

@@ -1,15 +1,19 @@
 import express from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
-import { config } from "./config.js";
+import { corsOrigins } from "./lib/cors-origins.js";
+import { globalErrorHandler, patchExpressAsyncErrors } from "./middleware/async-errors.js";
+
 import { apiRouter } from "./routes/index.js";
 import { stripeWebhookHandler } from "./routes/billing.js";
+
+// Antes de registrar qualquer rota: rejeições de handlers async viram next(err).
+patchExpressAsyncErrors();
 
 export const app = express();
 // Necessário quando rodando atrás de proxy (ngrok / API Gateway),
 // pois essas camadas injetam `X-Forwarded-For` e o express-rate-limit valida isso.
 app.set("trust proxy", 1);
-const corsOrigins = config.corsOrigin.split(",").map((s) => s.trim()).filter(Boolean);
 app.use(
   cors({
     origin: corsOrigins.length > 0 ? corsOrigins : true,
@@ -89,3 +93,6 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api", apiRouter);
+
+// Sempre por último: responde erros não tratados (inclusive de handlers async) com JSON + CORS.
+app.use(globalErrorHandler);

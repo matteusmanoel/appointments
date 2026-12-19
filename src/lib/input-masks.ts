@@ -1,12 +1,18 @@
 /**
- * Formata um número para exibição, removendo DDI 55 se presente (13 dígitos → 11 BR).
+ * Formata um número para exibição, removendo o DDI 55 se presente (12/13 dígitos → 10/11 BR).
+ * Celular: (45) 99999-0002 · Fixo: (45) 3333-4444. Fora do padrão BR: devolve o valor original.
  * Use em contextos de leitura/exibição. Para edição use formatPhoneBR diretamente.
  */
-export function formatPhoneDisplay(phone: string): string {
-  const digits = (phone ?? "").replace(/\D/g, "");
+export function formatPhoneDisplay(phone: string | null | undefined): string {
+  const raw = phone ?? "";
+  const digits = raw.replace(/\D/g, "");
+  // Número internacional explícito (+DDI diferente de 55): exibe como veio.
+  if (raw.trim().startsWith("+") && !digits.startsWith("55")) return raw.trim();
   const br =
-    digits.length === 13 && digits.startsWith("55") ? digits.slice(2) : digits;
-  return formatPhoneBR(br);
+    (digits.length === 13 || digits.length === 12) && digits.startsWith("55") ? digits.slice(2) : digits;
+  if (br.length === 11) return `(${br.slice(0, 2)}) ${br.slice(2, 7)}-${br.slice(7)}`;
+  if (br.length === 10) return `(${br.slice(0, 2)}) ${br.slice(2, 6)}-${br.slice(6)}`;
+  return raw.trim();
 }
 
 /**

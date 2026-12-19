@@ -1,12 +1,12 @@
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { TrendingUp, User, Scissors } from "lucide-react";
-import { appointmentsApi } from "@/lib/api";
+import { useDashboardAppointments } from "@/hooks/use-dashboard-appointments";
 import { LoadingState } from "@/components/LoadingState";
 import { EmptyState } from "@/components/EmptyState";
 import { cn } from "@/lib/utils";
+import { formatBRL } from "@/lib/format";
 
 const TOP_N = 5;
 
@@ -23,14 +23,8 @@ export function RankingCard({ range }: RankingCardProps) {
   const toStr =
     range?.from && range?.to ? format(range.to, "yyyy-MM-dd") : undefined;
 
-  const { data: appointments = [], isLoading, isError } = useQuery({
-    queryKey: ["appointments", "ranking", fromStr ?? "", toStr ?? ""],
-    queryFn: () =>
-      fromStr && toStr
-        ? appointmentsApi.list({ from: fromStr, to: toStr })
-        : Promise.resolve([]),
-    enabled: !!fromStr && !!toStr,
-  });
+  // Mesma query do Dashboard (deduplicada): sem requisição extra para o ranking.
+  const { data: appointments = [], isLoading, isError } = useDashboardAppointments(range);
 
   const completed = useMemo(
     () => appointments.filter((a) => a.status === "completed"),
@@ -158,7 +152,7 @@ export function RankingCard({ range }: RankingCardProps) {
                 </span>
               </div>
               <span className="text-sm font-semibold text-foreground shrink-0 ml-2">
-                R$ {item.total.toFixed(2)}
+                {formatBRL(item.total)}
               </span>
             </div>
           ))}

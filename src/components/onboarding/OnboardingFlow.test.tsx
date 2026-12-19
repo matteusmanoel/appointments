@@ -33,6 +33,8 @@ vi.mock("@/lib/onboarding-flow", async () => {
 });
 
 import { OnboardingFlow } from "./OnboardingFlow";
+import { OnboardingGate } from "./OnboardingGate";
+import { ONBOARDING_TRIGGER_KEY, isOnboardingDismissed, isOnboardingDone } from "@/lib/onboarding-flow";
 
 function renderFlow(onFinish = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -119,15 +121,31 @@ describe("OnboardingFlow", () => {
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });
 
-  it("Pro: pareamento não tem 'Concluir depois' e o Concluir fica bloqueado até conectar", async () => {
+  it("Pro: na conexão o Concluir fica bloqueado até conectar, mas há saída clara (Conectar depois e X)", async () => {
     m.profile.billing_plan = "pro";
-    renderFlow();
+    const onFinish = vi.fn();
+    renderFlow(onFinish);
     await goThroughToHoursEnd();
     await next();
     await screen.findByText("Conecte o WhatsApp");
-    expect(screen.queryByText("Concluir depois")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Opcional/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Concluir" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fechar e conectar depois" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Conectar depois" }));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    // Não marca como concluído: o checklist do painel continua pendente para retomar.
+    expect(isOnboardingDone("b1")).toBe(false);
+    expect(isOnboardingDismissed("b1")).toBe(true);
+  });
+
+  it("Pro: o X da etapa de conexão também encerra o setup", async () => {
+    m.profile.billing_plan = "pro";
+    const onFinish = vi.fn();
+    renderFlow(onFinish);
+    await goThroughToHoursEnd();
+    await next();
+    await screen.findByText("Conecte o WhatsApp");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar e conectar depois" }));
+    expect(onFinish).toHaveBeenCalledTimes(1);
   });
 
   it("Pro: ao conectar, reexibe o vídeo, mostra a tela de sucesso e leva à Inteligência", async () => {
@@ -161,5 +179,35 @@ describe("OnboardingFlow", () => {
     const times = document.querySelectorAll('input[type="time"]');
     expect(times).toHaveLength(2);
     times.forEach((t) => expect(t.className).toMatch(/min-w-0/));
+  });
+
+  it("'Agora não' persiste: remontar o gate (recarregar/navegar) não reabre o overlay", async () => {
+    sessionStorage.setItem(ONBOARDING_TRIGGER_KEY, "1");
+    const renderGate = () => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      return render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={["/app/inteligencia"]}>
+            <OnboardingGate />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    };
+    const first = renderGate();
+    expect(screen.getByText("Vamos deixar sua barbearia pronta")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
+    expect(screen.queryByText("Vamos deixar sua barbearia pronta")).not.toBeInTheDocument();
+    first.unmount();
+
+    renderGate();
+    expect(screen.queryByText("Vamos deixar sua barbearia pronta")).not.toBeInTheDocument();
+    expect(isOnboardingDone("b1")).toBe(false);
+  });
+
+  it("depois de 'Agora não', a retomada pelo checklist (OnboardingFlow direto) ainda abre o fluxo", () => {
+    localStorage.setItem("navalhia_onboarding_dismissed:b1", "1");
+    renderFlow();
+    expect(screen.getByText("Vamos deixar sua barbearia pronta")).toBeInTheDocument();
+    expect(screen.getByText("Configurar passo a passo")).toBeInTheDocument();
   });
 });

@@ -461,14 +461,184 @@ export async function instanceDisconnect(token: string): Promise<unknown> {
   return res.json();
 }
 
-const UAZAPI_AVATAR_TIMEOUT_MS = 8_000;
+/** Teto do áudio baixado do cliente (Whisper aceita até 25 MB). */
+export const UAZAPI_MEDIA_MAX_BYTES = 25 * 1024 * 1024;
+const UAZAPI_MEDIA_TIMEOUT_MS = 20_000;
+
+/** Resposta de POST /message/download (uazapiGO V2). */
+export type UazapiDownloadResult = {
+  fileURL?: string;
+  base64Data?: string;
+  base64?: string;
+  mimetype?: string;
+  [k: string]: unknown;
+};
+
+export type UazapiDownloadedMedia = { base64: string; mimetype?: string };
 
 /**
+ * POST /message/download — pede à Uazapi a mídia de uma mensagem recebida.
+ * O token vai só no header e nunca entra em erro nem em log.
+ */
+export async function downloadMessageMedia(
+  params: { token: string; id: string; generateMp3?: boolean; returnBase64?: boolean } & UazapiHttpOpts,
+): Promise<UazapiDownloadResult> {
+  const base = getBaseUrl(params);
+  const res = await fetchWithTimeout(`${base}/message/download`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      token: params.token,
+    },
+    body: JSON.stringify({
+      id: params.id,
+      generate_mp3: params.generateMp3 ?? true,
+      return_base64: params.returnBase64 ?? false,
+    }),
+    timeoutMs: UAZAPI_MEDIA_TIMEOUT_MS,
+    fetchImpl: params.fetchImpl,
+    allowLocal: params.allowLocal,
+    lookup: params.lookup,
+  });
+  if (!res.ok) {
+    await discardBody(res);
+    throw uazapiHttpError("message/download", res.status);
+  }
+  return (await res.json()) as UazapiDownloadResult;
+}
+
+function mimeFromUrl(url: string): string | undefined {
+  const path = url.split(/[?#]/)[0]?.toLowerCase() ?? "";
+  if (path.endsWith(".mp3")) return "audio/mpeg";
+  if (path.endsWith(".ogg") || path.endsWith(".oga") || path.endsWith(".opus")) return "audio/ogg";
+  if (path.endsWith(".m4a") || path.endsWith(".mp4")) return "audio/mp4";
+  if (path.endsWith(".wav")) return "audio/wav";
+  if (path.endsWith(".webm")) return "audio/webm";
+  return undefined;
+}
+
+/** Lê o corpo até `maxBytes`; acima disso aborta (não carrega áudio gigante na memória). */
+async function readBodyCapped(res: Response, maxBytes: number): Promise<Buffer> {
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await discardBody(res);
+    throw new Error("Uazapi: mídia acima do limite.");
+  }
+  if (!res.body) return Buffer.from(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  // O timeout do fetch cobre só os headers; o corpo tem o próprio prazo.
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    reader.cancel().catch(() => {});
+  }, UAZAPI_MEDIA_TIMEOUT_MS);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (timedOut) throw new Error("Uazapi: download da mídia excedeu o tempo.");
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error("Uazapi: mídia acima do limite.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** Baixa o arquivo da fileURL (sem o token da instância), com timeout, SSRF guard e teto de tamanho. */
+async function fetchFileUrl(
+  fileURL: string,
+  opts: UazapiHttpOpts & { maxBytes: number },
+): Promise<Buffer> {
+  const res = await fetchWithTimeout(fileURL, {
+    method: "GET",
+    timeoutMs: UAZAPI_MEDIA_TIMEOUT_MS,
+    fetchImpl: opts.fetchImpl,
+    allowLocal: opts.allowLocal,
+    lookup: opts.lookup,
+  });
+  if (!res.ok) {
+    await discardBody(res);
+    throw uazapiHttpError("download do arquivo", res.status);
+  }
+  return readBodyCapped(res, opts.maxBytes);
+}
+
+function base64Within(b64: string, maxBytes: number): string {
+  const clean = b64.replace(/^data:[^;,]+;base64,/, "").replace(/\s+/g, "");
+  if (Math.floor((clean.length * 3) / 4) > maxBytes) throw new Error("Uazapi: mídia acima do limite.");
+  return clean;
+}
+
+function mimeFromDataUri(b64: string): string | undefined {
+  return /^data:([^;,]+);base64,/.exec(b64)?.[1];
+}
+
+/**
+ * Áudio de uma mensagem recebida pela Uazapi, em base64.
+ * Ordem: fileURL (bytes, limite de tamanho) → base64Data/base64 da mesma resposta →
+ * nova chamada com return_base64. Tenta cada id candidato (messageid puro e id com prefixo do dono).
+ */
+export async function downloadInboundAudio(
+  params: { token: string; messageIds: string[]; maxBytes?: number } & UazapiHttpOpts,
+): Promise<UazapiDownloadedMedia> {
+  const maxBytes = params.maxBytes ?? UAZAPI_MEDIA_MAX_BYTES;
+  const ids = [...new Set(params.messageIds.map((id) => String(id ?? "").trim()).filter(Boolean))];
+  if (!ids.length) throw new Error("Uazapi: mensagem sem id para baixar a mídia.");
+  const http: UazapiHttpOpts = {
+    baseUrl: params.baseUrl,
+    fetchImpl: params.fetchImpl,
+    allowLocal: params.allowLocal,
+    lookup: params.lookup,
+  };
+  let lastError: unknown = null;
+  for (const id of ids) {
+    try {
+      const first = await downloadMessageMedia({ ...http, token: params.token, id, generateMp3: true, returnBase64: false });
+      const inline = first.base64Data ?? first.base64;
+      if (typeof first.fileURL === "string" && first.fileURL.trim()) {
+        try {
+          const buf = await fetchFileUrl(first.fileURL.trim(), { ...http, maxBytes });
+          if (buf.length) {
+            return {
+              base64: buf.toString("base64"),
+              mimetype: first.mimetype ?? mimeFromUrl(first.fileURL) ?? "audio/mpeg",
+            };
+          }
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (typeof inline === "string" && inline.trim()) {
+        return { base64: base64Within(inline, maxBytes), mimetype: first.mimetype ?? mimeFromDataUri(inline) ?? "audio/mpeg" };
+      }
+      const second = await downloadMessageMedia({ ...http, token: params.token, id, generateMp3: true, returnBase64: true });
+      const b64 = second.base64Data ?? second.base64;
+      if (typeof b64 === "string" && b64.trim()) {
+        return { base64: base64Within(b64, maxBytes), mimetype: second.mimetype ?? mimeFromDataUri(b64) ?? "audio/mpeg" };
+      }
+      lastError = new Error("Uazapi: resposta sem mídia.");
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Uazapi: falha ao baixar a mídia.");
+}
+
+++ b/backend/src/integrations/uazapi/client.ts
+const UAZAPI_AVATAR_TIMEOUT_MS = 8_000;
  * Busca a foto de perfil de um contato — POST /chat/avatar (header `token`).
  * Body: { number, preview, force }. Retorno: { url } (vazio quando o contato não tem foto pública).
  * `url` vazio/ausente → null. 404 → null. Timeout curto (8 s) para não travar inbound/IA.
  * Número: só dígitos, com DDI 55 para nacionais de 10/11 dígitos (mesmo formato dos demais envios).
- */
 export async function fetchUazapiChatAvatar(
   params: {
     token: string;
@@ -484,42 +654,25 @@ export async function fetchUazapiChatAvatar(
   if (!digits) return null;
   const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
   const res = await fetchWithTimeout(`${base}/chat/avatar`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      token: params.token,
-    },
-    body: JSON.stringify({
       number,
       preview: params.preview ?? false,
       force: params.force ?? false,
-    }),
     timeoutMs: params.timeoutMs ?? UAZAPI_AVATAR_TIMEOUT_MS,
     fetchImpl: opts?.fetchImpl,
     allowLocal: opts?.allowLocal,
     lookup: opts?.lookup,
-  });
-
   if (res.status === 404) {
-    await discardBody(res);
     return null;
-  }
-  if (!res.ok) {
-    await discardBody(res);
     throw uazapiHttpError("chat/avatar", res.status);
-  }
-
   let data: unknown;
   try {
     data = await res.json();
   } catch {
     return null;
-  }
   const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
   const nested = rec?.data && typeof rec.data === "object" ? (rec.data as Record<string, unknown>) : null;
   const url = rec?.url ?? rec?.URL ?? rec?.avatar ?? rec?.profilePictureUrl ?? nested?.url;
   if (typeof url !== "string") return null;
   const trimmed = url.trim();
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
-}
 

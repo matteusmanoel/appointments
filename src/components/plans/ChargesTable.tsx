@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/table";
 import { plansApi, type PlanChargeRow, type PlanPaidMethod } from "@/lib/api";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
+import { formatBRL, formatPhone } from "@/lib/format";
 
 const SITUATION_LABELS: Record<PlanChargeRow["situation"], string> = {
   upcoming: "A vencer",
@@ -70,7 +71,7 @@ function formatRunAfter(iso: string) {
 }
 
 function formatMoney(v: number) {
-  return `R$ ${Number(v).toFixed(2).replace(".", ",")}`;
+  return formatBRL(v);
 }
 
 function todayIso() {
@@ -223,7 +224,7 @@ export function ChargesTable() {
                 <TableRow key={c.id}>
                   <TableCell>
                     <p className="font-medium text-sm">{c.client_name}</p>
-                    <p className="text-xs text-muted-foreground">{c.client_phone}</p>
+                    <p className="text-xs text-muted-foreground">{formatPhone(c.client_phone)}</p>
                   </TableCell>
                   <TableCell>
                     <p className="text-sm">{c.plan_name}</p>

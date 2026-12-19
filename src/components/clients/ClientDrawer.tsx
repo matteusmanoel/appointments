@@ -30,6 +30,7 @@ import { ApiError, clientsApi, whatsappApi, type Client, type ClientMemory } fro
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
+import { formatPhone } from "@/lib/format";
 
 const STATUS_LABELS: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
   completed: { label: "Concluído", icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "text-success" },
@@ -222,7 +223,7 @@ function MemoryTab({ clientId }: { clientId: string }) {
         </div>
       )}
 
-      {/* No-show info */}
+      {/* Faltas do cliente */}
       {memory.no_show_count > 0 && (
         <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400 rounded-lg bg-amber-50 dark:bg-amber-950/20 px-3 py-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -365,7 +366,7 @@ function ClientIdentity({ client }: { client: Client }) {
           </div>
           <p className="text-sm text-muted-foreground flex items-center gap-1 mt-0.5">
             <Phone className="w-3 h-3" />
-            {client.phone}
+            {formatPhone(client.phone)}
           </p>
           {!confirmed && client.whatsapp_contact_name && (
             <p className="text-xs text-muted-foreground mt-1">
@@ -430,7 +431,7 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
 
   return (
     <Sheet open={!!client} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
+      <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto" aria-describedby={undefined}>
         {client && (
           <>
             <SheetHeader className="pb-4 border-b border-border">

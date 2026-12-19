@@ -4,7 +4,7 @@ import { setConversationPaused } from "../../ai/runtime-pause.js";
 import { canonicalizeBrPhoneDigits, brPhoneMatchKeys } from "../../lib/phone-match.js";
 import { matchBotEcho, markEchoDelivered } from "./bot-pending.js";
 import type { CanonicalInbound } from "./parse-evolution.js";
-import type { WhatsAppProviderName } from "./types.js";
+import type { WhatsAppProviderName, WhatsAppSession } from "./types.js";
 import { looksLikeTestWipeCommand } from "../../ai/conversation-intents.js";
 import { isTestWipeAllowed } from "../../ai/test-wipe-policy.js";
 import { wipeWhatsAppTestContext } from "../../ai/wipe-test-context.js";
@@ -13,7 +13,7 @@ import { readReceiptFromMedia } from "../../ai/read-receipt-media.js";
 import { decideReceiptAcceptance, RECEIPT_FAIL_REPLY, RECEIPT_OK_REPLY } from "../../ai/parse-receipt.js";
 import { recordAgendaChange, type AgendaChangeEvent } from "../../agenda/record-agenda-change.js";
 import { addDaysIso } from "../../ai/date-calendar.js";
-import { getWhatsAppOrNull } from "./index.js";
+import { getWhatsAppForProviderOrNull, getWhatsAppOrNull } from "./index.js";
 import { isOptOutMessage, OPT_OUT_ACK_MESSAGE, OPT_OUT_SOURCE_WHATSAPP } from "../../lib/opt-out.js";
 import { scheduleClientPhotoSync } from "../../clients/sync-contact-photo.js";
 import { config } from "../../config.js";
@@ -484,21 +484,51 @@ export async function applyEditedInboundMessage(params: {
   });
 }
 
-export async function handleInboundAudio(params: {
-  barbershopId: string;
-  instanceKey: string;
-  fromPhone: string;
-  providerEventId: string;
-  payload: unknown;
-  logPrefix: string;
-}): Promise<void> {
-  const transcribed = await transcribeInboundAudio({
+export type HandleInboundAudioDeps = {
+  transcribe?: typeof transcribeInboundAudio;
+  enqueue?: typeof enqueueInboundMessage;
+  getSession?: (barbershopId: string, provider: WhatsAppProviderName) => Promise<WhatsAppSession | null>;
+};
+
+/**
+ * Inbound voice note: download (via the provider that delivered it), Whisper, then the transcript
+ * enters the normal queue as if typed. On any failure the client gets AUDIO_FAIL_REPLY, never silence.
+ */
+export async function handleInboundAudio(
+  params: {
+    /** Provider that delivered the audio. Defaults to Evolution (legacy callers). */
+    provider?: WhatsAppProviderName;
+    barbershopId: string;
+    instanceKey: string;
+    fromPhone: string;
+    providerEventId: string;
+    /** Uazapi: candidate ids for /message/download (messageid, owner-prefixed id). */
+    mediaMessageIds?: string[];
+    payload: unknown;
+    logPrefix: string;
+    pushName?: string | null;
+  },
+  deps: HandleInboundAudioDeps = {},
+): Promise<void> {
+  const provider = params.provider ?? "evolution";
+  const transcribe = deps.transcribe ?? transcribeInboundAudio;
+  const enqueue = deps.enqueue ?? enqueueInboundMessage;
+  const getSession = deps.getSession ?? getWhatsAppForProviderOrNull;
+  const transcribed = await transcribe({
+    provider,
     instanceName: params.instanceKey,
     providerEventId: params.providerEventId,
+    barbershopId: params.barbershopId,
+    mediaMessageIds: params.mediaMessageIds,
   });
   if (!transcribed.ok) {
-    console.warn("[%s] audio transcription failed: %s", params.logPrefix, transcribed.error);
-    const session = await getWhatsAppOrNull(params.barbershopId);
+    console.warn("[%s] audio transcription failed provider=%s: %s", params.logPrefix, provider, transcribed.error);
+    let session: WhatsAppSession | null = null;
+    try {
+      session = await getSession(params.barbershopId, provider);
+    } catch (e) {
+      console.warn("[%s] audio fail reply: no session:", params.logPrefix, e instanceof Error ? e.message : e);
+    }
     if (session) {
       try {
         await session.sendText(params.fromPhone, AUDIO_FAIL_REPLY);
@@ -508,8 +538,8 @@ export async function handleInboundAudio(params: {
     }
     return;
   }
-  await enqueueInboundMessage({
-    provider: "evolution",
+  await enqueue({
+    provider,
     barbershopId: params.barbershopId,
     fromPhone: params.fromPhone,
     text: transcribed.text,
@@ -517,6 +547,7 @@ export async function handleInboundAudio(params: {
     payload: params.payload,
     eventLabel: "audio_transcript",
     logPrefix: params.logPrefix,
+    ...(params.pushName ? { pushName: params.pushName } : {}),
   });
 }
 

@@ -1,16 +1,13 @@
 import { useNavigate, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Clock, User, Scissors } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  appointmentsApi,
-  serviceLabel,
-  type AppointmentListItem,
-} from "@/lib/api";
+import { serviceLabel, type AppointmentListItem } from "@/lib/api";
+import { useDashboardAppointments } from "@/hooks/use-dashboard-appointments";
 import { LoadingState } from "@/components/LoadingState";
 import { EmptyState } from "@/components/EmptyState";
+import { formatBRL } from "@/lib/format";
 
 type RangeValue = { from: Date | null; to: Date | null } | null;
 
@@ -29,11 +26,6 @@ const statusMap: Record<string, { label: string; className: string }> = {
       "bg-muted text-muted-foreground px-2.5 py-0.5 rounded-full text-xs font-medium",
   },
 };
-
-function todayISO() {
-  const d = new Date();
-  return d.toISOString().slice(0, 10);
-}
 
 /** Parse date from API (YYYY-MM-DD or ISO string); return formatted dd/MM/yyyy or — */
 function formatAppointmentDate(
@@ -79,7 +71,6 @@ interface AppointmentsListProps {
 
 export function AppointmentsList({ range }: AppointmentsListProps) {
   const navigate = useNavigate();
-  const today = todayISO();
   const fromStr =
     range?.from && range?.to ? format(range.from, "yyyy-MM-dd") : undefined;
   const toStr =
@@ -88,13 +79,7 @@ export function AppointmentsList({ range }: AppointmentsListProps) {
     data: appointments = [],
     isLoading,
     error,
-  } = useQuery({
-    queryKey: ["appointments", fromStr ?? today, toStr],
-    queryFn: () =>
-      fromStr && toStr
-        ? appointmentsApi.list({ from: fromStr, to: toStr })
-        : appointmentsApi.list({ date: today }),
-  });
+  } = useDashboardAppointments(range);
 
   const pending = appointments.filter(
     (a) => a.status === "pending" || a.status === "confirmed",
@@ -215,7 +200,7 @@ export function AppointmentsList({ range }: AppointmentsListProps) {
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-foreground">
-                    R$ {Number(appointment.price).toFixed(2)}
+                    {formatBRL(appointment.price)}
                   </p>
                 </div>
               </button>

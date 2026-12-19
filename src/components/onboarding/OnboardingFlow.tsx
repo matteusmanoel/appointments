@@ -12,6 +12,7 @@ import { formatPhoneAsTyped, formatPhoneDisplay } from "@/lib/input-masks";
 import { confirmHours } from "@/lib/business-hours-setup";
 import { SERVICE_TEMPLATES, templatesMissing } from "@/lib/service-templates";
 import {
+  dismissOnboarding,
   markOnboardingDone,
   normalizeBrazilWhatsApp,
   onboardingSteps,
@@ -116,6 +117,15 @@ export function OnboardingFlow({ onFinish }: Props) {
 
   const finish = useCallback(() => {
     markOnboardingDone(barbershopId);
+    void qc.invalidateQueries({ queryKey: ["barbershop"] });
+    void qc.invalidateQueries({ queryKey: ["barbers"] });
+    void qc.invalidateQueries({ queryKey: ["services"] });
+    onFinish();
+  }, [barbershopId, qc, onFinish]);
+
+  /** Sai sem concluir: não reabre sozinho; o checklist do Dashboard segue pendente para retomar. */
+  const postpone = useCallback(() => {
+    dismissOnboarding(barbershopId);
     void qc.invalidateQueries({ queryKey: ["barbershop"] });
     void qc.invalidateQueries({ queryKey: ["barbers"] });
     void qc.invalidateQueries({ queryKey: ["services"] });
@@ -306,7 +316,7 @@ export function OnboardingFlow({ onFinish }: Props) {
           </button>
           <button
             type="button"
-            onClick={onFinish}
+            onClick={postpone}
             className="min-h-10 text-sm text-muted-foreground underline underline-offset-2"
           >
             Agora não
@@ -553,6 +563,8 @@ export function OnboardingFlow({ onFinish }: Props) {
       primaryDisabled={isConnect ? !pairConnected : disabled}
       primaryLoading={save.isPending}
       onPrimary={() => (isConnect ? onPairConnected() : save.mutate())}
+      secondary={isConnect ? { label: "Conectar depois", onClick: postpone } : undefined}
+      onClose={isConnect ? { label: "Fechar e conectar depois", onClick: postpone } : undefined}
     >
       {body}
     </TypeformShell>
