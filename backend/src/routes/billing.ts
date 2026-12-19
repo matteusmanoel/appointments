@@ -730,6 +730,18 @@ function generateTempPassword(): string {
   return s;
 }
 
+/**
+ * Libera o campo "código promocional" no Checkout (cupons de teste 100%/99% e campanhas futuras).
+ * A Stripe não aceita `allow_promotion_codes` junto com `discounts` pré-aplicado; se um dia a sessão
+ * passar `discounts`, o campo não é enviado e a criação da sessão continua funcionando.
+ */
+export function promotionCodesParam(
+  params: Pick<Stripe.Checkout.SessionCreateParams, "discounts"> = {},
+): Pick<Stripe.Checkout.SessionCreateParams, "allow_promotion_codes"> {
+  const hasDiscounts = Array.isArray(params.discounts) ? params.discounts.length > 0 : Boolean(params.discounts);
+  return hasDiscounts ? {} : { allow_promotion_codes: true };
+}
+
 // Public routes: create checkout session (form → Stripe) and get onboarding credentials (success page)
 export const billingRouter = Router();
 
@@ -768,6 +780,7 @@ billingRouter.post("/checkout", async (req: Request, res: Response): Promise<voi
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
+      ...promotionCodesParam(),
       locale: "pt-BR",
       customer_email: email,
       line_items: lineItems,
@@ -829,6 +842,7 @@ billingRouter.post("/checkout_embedded", async (req: Request, res: Response): Pr
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       ui_mode: "embedded",
+      ...promotionCodesParam(),
       locale: "pt-BR",
       customer_email: email,
       line_items: lineItems,
