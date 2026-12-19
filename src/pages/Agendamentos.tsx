@@ -66,8 +66,8 @@ import {
   FieldInfo,
   StepChoiceCard,
   StepFlowDialog,
-  StepSummary,
   type StepFlowStep,
+  type StepReviewItem,
 } from "@/components/shared";
 import { SERVICE_CATEGORY_HELP } from "@/lib/service-templates";
 import { EmptyState } from "@/components/EmptyState";
@@ -1436,9 +1436,21 @@ export default function Agendamentos() {
   const fieldError = (name: keyof AppointmentFormValues, fallback: string) =>
     (form.formState.errors[name]?.message as string | undefined) || fallback;
 
+  const isEditingAppointment = !!editingAppointment;
+  const watchedStatusValue = form.watch("status");
+  const STATUS_LABELS: Record<string, string> = {
+    pending: "Pendente",
+    confirmed: "Confirmado",
+    completed: "Concluído",
+    no_show: "Faltou",
+    cancelled: "Cancelado",
+  };
+
+  /** Etapas compartilhadas: criação (passo a passo) e edição no mobile (lápis do "Confere?"). */
   const createAppointmentSteps: StepFlowStep[] = [
     {
       id: "client",
+      skip: isEditingAppointment,
       question: "Para qual cliente?",
       incentive: "Busque pelo nome ou telefone. Cliente novo? Cadastre aqui mesmo.",
       validate: async () =>
@@ -1470,7 +1482,7 @@ export default function Agendamentos() {
       id: "barbershop",
       question: "Em qual filial?",
       incentive: "Já deixamos a filial atual marcada.",
-      skip: !askBarbershop,
+      skip: !askBarbershop || isEditingAppointment,
       validate: () => (form.getValues("barbershop_id") ? null : "Selecione a filial."),
       content: (
         <div role="radiogroup" aria-label="Filial" className="space-y-2">
@@ -1554,6 +1566,11 @@ export default function Agendamentos() {
             <Plus className="h-4 w-4" />
             Novo barbeiro
           </Button>
+          {editingAppointment && editBarberId && editBarberId !== editingAppointment.barber_id && (
+            <p className="text-xs text-muted-foreground">
+              Ao salvar, este agendamento será cancelado e um novo será criado para o barbeiro escolhido.
+            </p>
+          )}
         </div>
       ),
     },
@@ -1564,6 +1581,7 @@ export default function Agendamentos() {
       validate: () => {
         const values = form.getValues();
         if (!values.scheduled_date) return "Escolha o dia.";
+        if (isEditingAppointment) return values.scheduled_time ? null : "Escolha o horário.";
         if (createDateClosed) return "A barbearia está fechada nesse dia. Escolha outra data.";
         if (!values.scheduled_time) return "Escolha o horário.";
         if (!editSlotsToShow.includes(values.scheduled_time.slice(0, 5)))
@@ -1615,7 +1633,8 @@ export default function Agendamentos() {
             ) : (
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
                 {editSlotsToShow.map((t) => {
-                  const available = isEditTimeAvailable(t);
+                  const available =
+                    isEditTimeAvailable(t) || (isEditingAppointment && t === (watchedTime ?? "").slice(0, 5));
                   const selected = (watchedTime ?? "").slice(0, 5) === t;
                   return (
                     <button
@@ -1643,61 +1662,101 @@ export default function Agendamentos() {
       ),
     },
     {
-      id: "review",
-      question: "Tudo certo?",
-      incentive: "Confira antes de criar. Dá para editar depois.",
+      id: "price",
+      question: "Qual o valor?",
+      incentive: "Soma dos serviços. Ajuste se quiser dar desconto.",
+      optional: !isEditingAppointment,
       content: (
-        <div className="space-y-4">
-          <StepSummary
-            items={[
-              { label: "Cliente", value: createClient ? `${createClient.name}` : "—" },
-              {
-                label: "Filial",
-                value: getBarbershopName(profile, createBarbershopId),
-                hidden: !askBarbershop,
-              },
-              {
-                label: "Serviços",
-                value: selectedServices.length > 0 ? selectedServices.map((s) => s.name).join(", ") : "—",
-              },
-              { label: "Barbeiro", value: createBarber?.name ?? "—" },
-              {
-                label: "Data e horário",
-                value: editDateStr ? formatAppointmentDateTime(editDateStr, watchedTime ?? "") : "—",
-              },
-              { label: "Duração", value: `${computedTotals.totalDuration} min` },
-              { label: "Valor total", value: formatBRL(Number(watchedPrice ?? 0)) },
-            ]}
+        <div className="space-y-1.5">
+          <Label htmlFor="create-appointment-price">Valor (R$)</Label>
+          <Input
+            id="create-appointment-price"
+            type="number"
+            inputMode="decimal"
+            step="0.5"
+            min={0}
+            autoFocus
+            className="h-12 text-base"
+            value={Number(watchedPrice ?? 0)}
+            onChange={(e) => {
+              setPriceManuallyEdited(true);
+              form.setValue("price", Number(e.target.value));
+            }}
           />
-          <div className="space-y-1.5">
-            <Label htmlFor="create-appointment-price">Valor (R$)</Label>
-            <Input
-              id="create-appointment-price"
-              type="number"
-              inputMode="decimal"
-              step="0.5"
-              min={0}
-              value={Number(watchedPrice ?? 0)}
-              onChange={(e) => {
-                setPriceManuallyEdited(true);
-                form.setValue("price", Number(e.target.value));
-              }}
-            />
-            <p className="text-xs text-muted-foreground">Ajuste se quiser dar desconto.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="create-appointment-notes">Observações (opcional)</Label>
-            <Textarea
-              id="create-appointment-notes"
-              rows={3}
-              placeholder="Ex.: cliente prefere máquina 2 nas laterais"
-              value={createNotes ?? ""}
-              onChange={(e) => form.setValue("notes", e.target.value)}
-            />
-          </div>
+          <p className="text-xs text-muted-foreground">Duração: {computedTotals.totalDuration} min</p>
         </div>
       ),
     },
+    {
+      id: "notes",
+      question: "Alguma observação?",
+      incentive: "Opcional. Só a equipe vê.",
+      optional: true,
+      skip: isEditingAppointment,
+      onSkip: () => form.setValue("notes", ""),
+      content: (
+        <div className="space-y-1.5">
+          <Label htmlFor="create-appointment-notes" className="sr-only">
+            Observações (opcional)
+          </Label>
+          <Textarea
+            id="create-appointment-notes"
+            rows={4}
+            autoFocus
+            placeholder="Ex.: cliente prefere máquina 2 nas laterais"
+            value={createNotes ?? ""}
+            onChange={(e) => form.setValue("notes", e.target.value)}
+          />
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      question: "Qual o status?",
+      incentive: "Situação atual do agendamento.",
+      skip: !isEditingAppointment,
+      content: (
+        <div role="radiogroup" aria-label="Status" className="space-y-2">
+          {(["pending", "confirmed", "completed", "no_show", "cancelled"] as const).map((st) => (
+            <StepChoiceCard
+              key={st}
+              selected={(watchedStatusValue ?? "confirmed") === st}
+              onSelect={() => form.setValue("status", st, { shouldDirty: true })}
+              title={STATUS_LABELS[st]}
+            />
+          ))}
+        </div>
+      ),
+    },
+  ];
+
+  const appointmentReviewItems: StepReviewItem[] = [
+    {
+      label: "Cliente",
+      value: isEditingAppointment ? editingAppointment?.client_name : createClient?.name,
+      stepId: isEditingAppointment ? undefined : "client",
+    },
+    {
+      label: "Filial",
+      value: getBarbershopName(profile, createBarbershopId),
+      stepId: "barbershop",
+      hidden: !askBarbershop || isEditingAppointment,
+    },
+    {
+      label: "Serviços",
+      value: selectedServices.length > 0 ? selectedServices.map((s) => s.name).join(", ") : undefined,
+      stepId: "services",
+    },
+    { label: "Barbeiro", value: createBarber?.name, stepId: "barber" },
+    { label: "Data", value: createDateObj ? format(createDateObj, "dd/MM/yyyy") : undefined, stepId: "datetime" },
+    { label: "Horário", value: (watchedTime ?? "").slice(0, 5) || undefined, stepId: "datetime" },
+    {
+      label: "Valor",
+      value: `${formatBRL(Number(watchedPrice ?? 0))} · ${computedTotals.totalDuration} min`,
+      stepId: "price",
+    },
+    { label: "Status", value: STATUS_LABELS[watchedStatusValue ?? "confirmed"], stepId: "status", hidden: !isEditingAppointment },
+    { label: "Observações", value: createNotes?.trim() || undefined, stepId: "notes", hidden: isEditingAppointment },
   ];
 
   const activeStatus = viewMode === "grade" ? gradeStatus : listStatus;
@@ -2484,6 +2543,7 @@ export default function Agendamentos() {
           if (!o) setSlotForCreate(null);
         }}
         title="Novo agendamento"
+        reviewItems={appointmentReviewItems}
         submitLabel="Criar agendamento"
         submitting={createMutation.isPending}
         onSubmit={async () => {
@@ -2494,8 +2554,27 @@ export default function Agendamentos() {
         steps={createAppointmentSteps}
       />
 
+      <StepFlowDialog
+        open={formOpen && !!editingAppointment && isMobile && appointmentModalMode === "edit"}
+        onOpenChange={(o) => {
+          if (o) return;
+          const snap = editFormSnapshotRef.current;
+          if (snap) form.reset(snap);
+          setAppointmentModalMode("view");
+        }}
+        mode="edit"
+        title="Editar agendamento"
+        submitLabel="Salvar"
+        submitting={updateMutation.isPending || createMutation.isPending}
+        steps={createAppointmentSteps}
+        reviewItems={appointmentReviewItems}
+        onSubmit={async () => {
+          await form.handleSubmit(onSubmit)();
+        }}
+      />
+
       <EntityFormDialog
-        open={formOpen && !!editingAppointment}
+        open={formOpen && !!editingAppointment && !(isMobile && appointmentModalMode === "edit")}
         onOpenChange={setFormOpen}
         title="Revisar agendamento"
         description={

@@ -405,9 +405,9 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         hideClose
         className={
           view === "embedded"
-            ? "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white sm:max-w-none sm:p-0 sm:rounded-none md:left-1/2 md:top-1/2 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button:not([data-checkout-close])]:hidden"
+            ? "flex flex-col gap-0 overflow-hidden border-white/10 bg-[#0e0e0e] p-0 text-white max-md:h-[94dvh] max-md:max-h-[94dvh] max-md:pb-0 sm:p-0 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl [&>button:not([data-checkout-close])]:hidden"
             : cn(
-                "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] md:left-1/2 md:top-1/2 md:h-[min(900px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-5xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button:not([data-checkout-close])]:hidden",
+                "flex flex-col gap-0 overflow-hidden border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] max-md:h-[94dvh] max-md:max-h-[94dvh] max-md:pb-0 sm:p-0 md:h-[min(900px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-5xl [&>button:not([data-checkout-close])]:hidden",
               )
         }
         onPointerDownOutside={(e) => loading && e.preventDefault()}
@@ -416,7 +416,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         <DialogClose
           data-checkout-close
           aria-label="Fechar"
-          className="absolute right-3 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-[#0e0e0e]/80 text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-50 md:right-5 md:top-4"
+          className="absolute right-3 top-2 z-20 flex h-11 w-11 max-md:top-3 max-md:h-10 max-md:w-10 items-center justify-center rounded-full bg-[#0e0e0e]/80 text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-50 md:right-5 md:top-4"
         >
           <X className="h-5 w-5" aria-hidden />
         </DialogClose>
@@ -817,7 +817,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
                 </EmbeddedCheckoutProvider>
                 </div>
               </div>
-              <div className="shrink-0 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="shrink-0 border-t border-white/10 px-4 py-3 pb-[max(0.75rem,var(--sheet-safe-bottom,env(safe-area-inset-bottom)))]">
                 {error && (
                   <div className="mb-2">
                     <p className="text-sm text-destructive">{error}</p>

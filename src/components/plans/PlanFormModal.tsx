@@ -3,7 +3,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
-import { EntityFormDialog, StepFlowDialog, StepSummary } from "@/components/shared";
+import {
+  EntityFormDialog,
+  StepChoiceCard,
+  StepFlowDialog,
+  type StepFlowStep,
+  type StepReviewItem,
+} from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   Form,
   FormControl,
@@ -51,6 +58,7 @@ interface PlanFormModalProps {
 
 export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModalProps) {
   const isEditing = Boolean(plan);
+  const isMobile = useIsMobile();
   const form = useForm<PlanFormValues>({
     resolver: zodResolver(planSchema),
     defaultValues: {
@@ -122,58 +130,58 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
 
   const FORM_ID = "plan-form";
 
-  const nameField = (
+  const nameField = (labelCls?: string) => (
     <FormField
       control={form.control}
       name="name"
       render={({ field }) => (
         <FormItem>
-          <FormLabel>Nome do plano</FormLabel>
+          <FormLabel className={labelCls}>Nome do plano</FormLabel>
           <FormControl>
-            <Input placeholder="Ex: Plano Mensal Barba" {...field} />
+            <Input placeholder="Ex: Plano Mensal Barba" className={labelCls ? "h-12 text-base" : undefined} autoFocus={!!labelCls} {...field} />
           </FormControl>
           <FormMessage />
         </FormItem>
       )}
     />
   );
-  const descriptionField = (
+  const descriptionField = (labelCls?: string) => (
     <FormField
       control={form.control}
       name="description"
       render={({ field }) => (
         <FormItem>
-          <FormLabel>Descrição (opcional)</FormLabel>
+          <FormLabel className={labelCls}>Descrição (opcional)</FormLabel>
           <FormControl>
-            <Textarea placeholder="Descreva os benefícios do plano..." rows={2} {...field} />
+            <Textarea placeholder="Descreva os benefícios do plano..." rows={labelCls ? 3 : 2} autoFocus={!!labelCls} {...field} />
           </FormControl>
           <FormMessage />
         </FormItem>
       )}
     />
   );
-  const priceField = (
+  const priceField = (labelCls?: string) => (
     <FormField
       control={form.control}
       name="price"
       render={({ field }) => (
         <FormItem>
-          <FormLabel>Preço (R$)</FormLabel>
+          <FormLabel className={labelCls}>Preço (R$)</FormLabel>
           <FormControl>
-            <Input type="number" inputMode="decimal" min="0" step="0.01" placeholder="89,90" {...field} />
+            <Input type="number" inputMode="decimal" min="0" step="0.01" placeholder="89,90" className={labelCls ? "h-12 text-base" : undefined} autoFocus={!!labelCls} {...field} />
           </FormControl>
           <FormMessage />
         </FormItem>
       )}
     />
   );
-  const cycleField = (
+  const cycleField = (labelCls?: string) => (
     <FormField
       control={form.control}
       name="billing_cycle"
       render={({ field }) => (
         <FormItem>
-          <FormLabel>Ciclo</FormLabel>
+          <FormLabel className={labelCls}>Ciclo</FormLabel>
           <Select onValueChange={field.onChange} value={field.value ?? ""}>
             <FormControl>
               <SelectTrigger>
@@ -191,19 +199,21 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
       )}
     />
   );
-  const maxVisitsField = (
+  const maxVisitsField = (labelCls?: string) => (
     <FormField
       control={form.control}
       name="max_visits"
       render={({ field }) => (
         <FormItem>
-          <FormLabel>Máx. visitas por ciclo (vazio = ilimitado)</FormLabel>
+          <FormLabel className={labelCls}>Máx. visitas por ciclo (vazio = ilimitado)</FormLabel>
           <FormControl>
             <Input
               type="number"
               inputMode="numeric"
               min="1"
               placeholder="Ex: 4"
+              className={labelCls ? "h-12 text-base" : undefined}
+              autoFocus={!!labelCls}
               value={field.value ?? ""}
               onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : null)}
             />
@@ -213,13 +223,13 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
       )}
     />
   );
-  const servicesField = (
+  const servicesField = (labelCls?: string) => (
     <FormField
       control={form.control}
       name="service_ids"
       render={({ field }) => (
         <FormItem>
-          <FormLabel>Serviços incluídos</FormLabel>
+          <FormLabel className={labelCls}>Serviços incluídos</FormLabel>
           <div className="mt-1 flex flex-wrap gap-2">
             {services.map((s) => {
               const selected = (field.value ?? []).includes(s.id);
@@ -268,10 +278,94 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
     );
   };
 
-  if (isEditing) {
-    return (
+  const values = form.watch();
+  const selectedServices = services.filter((s) => (values.service_ids ?? []).includes(s.id));
+  const SR = "sr-only";
+
+  /** Etapas compartilhadas: criação (passo a passo) e edição no mobile (lápis do "Confere?"). */
+  const planSteps: StepFlowStep[] = [
+    {
+      id: "nome",
+      question: "Qual o nome do plano?",
+      incentive: "Como seus clientes vão chamar esse plano?",
+      content: nameField(SR),
+      validate: () => validateFields(["name"], "Informe o nome do plano."),
+    },
+    {
+      id: "descricao",
+      question: "Quer descrever o plano?",
+      incentive: "Opcional. Conte os benefícios em poucas palavras.",
+      optional: true,
+      content: descriptionField(SR),
+      validate: () => validateFields(["description"], "Confira a descrição."),
+    },
+    {
+      id: "preco",
+      question: "Quanto custa?",
+      incentive: "Valor cobrado a cada ciclo.",
+      content: priceField(SR),
+      validate: () => validateFields(["price"], "Confira o preço do plano."),
+    },
+    {
+      id: "ciclo",
+      question: "Qual a periodicidade?",
+      incentive: "De quanto em quanto tempo o plano é cobrado.",
+      content: (
+        <div role="radiogroup" aria-label="Ciclo" className="space-y-2">
+          {CYCLE_OPTIONS.map((o) => (
+            <StepChoiceCard
+              key={o.value}
+              selected={values.billing_cycle === o.value}
+              onSelect={() =>
+                form.setValue("billing_cycle", o.value as PlanFormValues["billing_cycle"], { shouldDirty: true })
+              }
+              title={o.label}
+            />
+          ))}
+        </div>
+      ),
+      validate: () => validateFields(["billing_cycle"], "Escolha a periodicidade."),
+    },
+    {
+      id: "visitas",
+      question: "Quantas visitas por ciclo?",
+      incentive: "Opcional. Deixe vazio para visitas ilimitadas.",
+      optional: true,
+      content: maxVisitsField(SR),
+      onSkip: () => form.setValue("max_visits", null, { shouldDirty: true }),
+      validate: () => validateFields(["max_visits"], "Confira o limite de visitas."),
+    },
+    {
+      id: "servicos",
+      question: "Quais serviços estão incluídos?",
+      incentive: "Escolha o que o plano cobre.",
+      optional: true,
+      content: servicesField(SR),
+    },
+  ];
+
+  const reviewItems: StepReviewItem[] = [
+    { label: "Nome", value: values.name, stepId: "nome" },
+    { label: "Descrição", value: values.description, stepId: "descricao" },
+    {
+      label: "Preço",
+      value: `R$ ${Number(values.price || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      stepId: "preco",
+    },
+    {
+      label: "Periodicidade",
+      value: CYCLE_OPTIONS.find((o) => o.value === values.billing_cycle)?.label ?? "",
+      stepId: "ciclo",
+    },
+    { label: "Máx. visitas", value: values.max_visits ? String(values.max_visits) : "Ilimitado", stepId: "visitas" },
+    { label: "Serviços", value: selectedServices.map((s) => s.name).join(", ") || "Nenhum", stepId: "servicos" },
+  ];
+
+  return (
+    <>
+      {/* Desktop: edição no formulário completo. */}
       <EntityFormDialog
-        open={open}
+        open={open && isEditing && !isMobile}
         onOpenChange={onOpenChange}
         title="Editar plano"
         description="Defina nome, preço e regras do plano de assinatura."
@@ -288,82 +382,32 @@ export function PlanFormModal({ open, onOpenChange, plan, onSave }: PlanFormModa
       >
         <Form {...form}>
           <form id={FORM_ID} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            {nameField}
-            {descriptionField}
+            {nameField()}
+            {descriptionField()}
             <div className="grid grid-cols-2 gap-3">
-              {priceField}
-              {cycleField}
+              {priceField()}
+              {cycleField()}
             </div>
-            {maxVisitsField}
-            {servicesField}
+            {maxVisitsField()}
+            {servicesField()}
           </form>
         </Form>
       </EntityFormDialog>
-    );
-  }
 
-  const values = form.watch();
-  const selectedServices = services.filter((s) => (values.service_ids ?? []).includes(s.id));
-
-  return (
-    <Form {...form}>
-      <StepFlowDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        title="Novo plano"
-        submitLabel="Criar plano"
-        submitting={form.formState.isSubmitting}
-        onSubmit={() => form.handleSubmit(onSubmit)()}
-        steps={[
-          {
-            id: "nome",
-            question: "Nome do plano",
-            incentive: "Como seus clientes vão chamar esse plano?",
-            content: (
-              <div className="space-y-4">
-                {nameField}
-                {descriptionField}
-              </div>
-            ),
-            validate: () => validateFields(["name", "description"], "Informe o nome do plano."),
-          },
-          {
-            id: "preco",
-            question: "Preço e periodicidade",
-            incentive: "Defina quanto custa e quantas visitas entram no ciclo.",
-            content: (
-              <div className="space-y-4">
-                {priceField}
-                {cycleField}
-                {maxVisitsField}
-              </div>
-            ),
-            validate: () =>
-              validateFields(["price", "billing_cycle", "max_visits"], "Confira o preço e os limites do plano."),
-          },
-          {
-            id: "beneficios",
-            question: "Serviços incluídos e revisão",
-            incentive: "Escolha o que o plano cobre e confirme.",
-            content: (
-              <div className="space-y-4">
-                {servicesField}
-                <StepSummary
-                  items={[
-                    { label: "Nome", value: values.name },
-                    {
-                      label: "Preço",
-                      value: `R$ ${Number(values.price || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${(CYCLE_OPTIONS.find((o) => o.value === values.billing_cycle)?.label ?? "").toLowerCase()}`,
-                    },
-                    { label: "Máx. visitas", value: values.max_visits ? String(values.max_visits) : "Ilimitado" },
-                    { label: "Serviços", value: selectedServices.map((s) => s.name).join(", ") || "Nenhum" },
-                  ]}
-                />
-              </div>
-            ),
-          },
-        ]}
-      />
-    </Form>
+      {/* Criação (todas as telas) e edição no mobile ("Confere?" com lápis por campo). */}
+      <Form {...form}>
+        <StepFlowDialog
+          open={open && (!isEditing || isMobile)}
+          onOpenChange={onOpenChange}
+          mode={isEditing ? "edit" : "create"}
+          title={isEditing ? "Editar plano" : "Novo plano"}
+          submitLabel={isEditing ? "Salvar" : "Criar plano"}
+          submitting={form.formState.isSubmitting}
+          onSubmit={() => form.handleSubmit(onSubmit)()}
+          steps={planSteps}
+          reviewItems={reviewItems}
+        />
+      </Form>
+    </>
   );
 }
