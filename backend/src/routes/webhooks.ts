@@ -13,6 +13,7 @@ import {
 } from "../integrations/whatsapp/inbound.js";
 import { persistEvolutionSocketState } from "../integrations/whatsapp/evolution-session.js";
 import { LAB_EVOLUTION_INSTANCE } from "../integrations/whatsapp/inbound-allowlist.js";
+import { extractUazapiContactName } from "../integrations/whatsapp/contact-name.js";
 import { checkWebhookSecret, getAcceptedMetaAppSecrets, getAcceptedWebhookSecrets, verifyMetaSignature } from "../integrations/whatsapp/webhook-auth.js";
 
 
@@ -204,6 +205,8 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
   mediaKind?: "audio";
   /** Uazapi ids for /message/download (`messageid ?? id`, plus variants). */
   mediaMessageIds?: string[];
+  /** Nome de exibição do contato no WhatsApp, já sanitizado (sem URL/telefone/JID). */
+  contactName?: string | null;
 } {
   const anyBody = body as unknown as Record<string, unknown>;
 
@@ -372,6 +375,7 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
       providerEventId: providerEventIdStr,
       mediaKind: "audio",
       mediaMessageIds,
+      contactName: extractUazapiContactName(body),
     };
   }
   return {
@@ -382,6 +386,7 @@ export function parseUazapiInbound(body: UazapiWebhookBody): {
     fromPhone,
     text,
     providerEventId: providerEventIdStr,
+    contactName: extractUazapiContactName(body),
   };
 }
 
@@ -452,6 +457,7 @@ webhooksRouter.post("/uazapi", async (req: Request, res: Response): Promise<void
         mediaMessageIds: parsed.mediaMessageIds,
         payload: safePayload,
         logPrefix: "uazapi webhook",
+        ...(parsed.contactName ? { pushName: parsed.contactName } : {}),
       });
       res.status(200).send();
       return;
@@ -469,6 +475,7 @@ webhooksRouter.post("/uazapi", async (req: Request, res: Response): Promise<void
       payload: safePayload,
       eventLabel: typeof event === "string" ? event : undefined,
       logPrefix: "uazapi webhook",
+      ...(parsed.contactName ? { pushName: parsed.contactName } : {}),
     });
   } catch (e) {
     console.error("uazapi webhook enqueue:", e);

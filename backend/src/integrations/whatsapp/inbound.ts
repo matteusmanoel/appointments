@@ -16,6 +16,7 @@ import { addDaysIso } from "../../ai/date-calendar.js";
 import { getWhatsAppForProviderOrNull, getWhatsAppOrNull } from "./index.js";
 import { isOptOutMessage, OPT_OUT_ACK_MESSAGE, OPT_OUT_SOURCE_WHATSAPP } from "../../lib/opt-out.js";
 import { scheduleClientPhotoSync } from "../../clients/sync-contact-photo.js";
+import { sanitizeWhatsAppContactName } from "./contact-name.js";
 import { config } from "../../config.js";
 import { clampInboundQuietSeconds } from "./inbound-turn.js";
 import { logTurnTrace, maskPhone, previewText } from "../../ai/turn-trace.js";
@@ -151,20 +152,56 @@ export async function handleFromMeHandoff(params: {
   return { handled: true };
 }
 
-async function rememberWhatsAppContactName(
+/**
+ * Grava o nome de exibição do WhatsApp em clients.whatsapp_contact_name.
+ * - Ignora valores inválidos (vazio, URL, telefone, JID).
+ * - Sobrescreve quando o valor atual está vazio, é inválido (URL/telefone gravado antes)
+ *   ou é diferente do nome novo válido (o contato mudou o nome no WhatsApp).
+ * - Nunca mexe em clients.name / name_confirmed (nome confirmado pelo barbeiro fica intacto).
+ * - Se o cliente ainda não existe (1ª mensagem; o cadastro nasce depois, no upsertClient da IA),
+ *   cria um registro mínimo "Cliente" com name_confirmed = false para não perder o nome.
+ * Exportada para testes.
+ */
+export async function rememberWhatsAppContactName(
   barbershopId: string,
   phone: string,
   pushName: string | null | undefined,
 ): Promise<void> {
-  const label = (pushName ?? "").trim().slice(0, 120);
+  const label = sanitizeWhatsAppContactName(pushName);
   if (!label || !phone) return;
-  await pool.query(
-    `UPDATE public.clients
-     SET whatsapp_contact_name = $3, updated_at = now()
-     WHERE barbershop_id = $1
-       AND regexp_replace(phone, '[^0-9]', '', 'g') = $2`,
-    [barbershopId, phone.replace(/\D/g, ""), label],
+  const digits = phone.replace(/\D/g, "");
+  const stored = canonicalizeBrPhoneDigits(digits) ?? digits;
+  const keys = brPhoneMatchKeys(stored);
+  if (keys.length === 0) return;
+  const existing = await pool.query<{ id: string; whatsapp_contact_name: string | null }>(
+    `SELECT id, whatsapp_contact_name
+       FROM public.clients
+      WHERE barbershop_id = $1
+        AND regexp_replace(phone, '[^0-9]', '', 'g') = ANY($2::text[])`,
+    [barbershopId, keys],
   );
+  if (existing.rows.length > 0) {
+    const ids = existing.rows
+      .filter((r) => (r.whatsapp_contact_name ?? "").trim() !== label)
+      .map((r) => r.id);
+    if (ids.length === 0) return;
+    await pool.query(
+      `UPDATE public.clients
+          SET whatsapp_contact_name = $2, updated_at = now()
+        WHERE id = ANY($1::uuid[])`,
+      [ids, label],
+    );
+    return;
+  }
+  await pool.query(
+    `INSERT INTO public.clients (barbershop_id, name, phone, whatsapp_contact_name, name_confirmed, updated_at)
+     VALUES ($1, 'Cliente', $2, $3, false, now())
+     ON CONFLICT (barbershop_id, phone) DO UPDATE SET
+       whatsapp_contact_name = EXCLUDED.whatsapp_contact_name,
+       updated_at = now()`,
+    [barbershopId, stored, label],
+  );
+  scheduleClientPhotoSync(barbershopId, stored);
 }
 
 export async function enqueueInboundMessage(params: {
@@ -232,7 +269,7 @@ export async function enqueueInboundMessage(params: {
            marketing_opt_out_source = COALESCE(clients.marketing_opt_out_source, EXCLUDED.marketing_opt_out_source),
            whatsapp_contact_name = COALESCE(EXCLUDED.whatsapp_contact_name, clients.whatsapp_contact_name),
            updated_at = now()`,
-        [barbershopId, canonicalPhone, (params.pushName ?? "").trim().slice(0, 120) || null, OPT_OUT_SOURCE_WHATSAPP],
+        [barbershopId, canonicalPhone, sanitizeWhatsAppContactName(params.pushName), OPT_OUT_SOURCE_WHATSAPP],
       );
       scheduleClientPhotoSync(barbershopId, canonicalPhone);
     }
@@ -286,7 +323,7 @@ export async function enqueueInboundMessage(params: {
         conversationId,
         type: "conversation_started",
         actor: "ai",
-        clientName: (params.pushName ?? "").trim() || null,
+        clientName: sanitizeWhatsAppContactName(params.pushName),
         clientPhone: canonicalPhone,
         summary: text.slice(0, 500),
       });
