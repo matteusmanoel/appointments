@@ -11,6 +11,8 @@ export const OTP_MAX_ATTEMPTS = 5;
 /** Máximo de pedidos por conta numa janela curta (anti-spam). */
 export const OTP_REQUEST_WINDOW_MINUTES = 15;
 export const OTP_MAX_REQUESTS_PER_WINDOW = 4;
+/** Intervalo mínimo entre envios quando não há código ativo (expirou ou foi usado). */
+export const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
 export type OtpChannel = "whatsapp" | "email";
 

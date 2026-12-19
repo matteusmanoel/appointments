@@ -94,16 +94,15 @@ describe("POST /api/auth/otp (integração — requer banco)", () => {
     if (barbershopId) await pool.query("DELETE FROM public.barbershops WHERE id = $1", [barbershopId]);
   });
 
-  it("request: 200 neutro para e-mail inexistente (sem enumeração)", async () => {
+  it("request: 404 ACCOUNT_NOT_FOUND para e-mail inexistente (checagem prévia da conta)", async () => {
     if (!dbAvailable) return;
     await request(app)
       .post("/api/auth/otp/request")
       .send({ email: "nonexistent-otp@example.com" })
-      .expect(200)
+      .expect(404)
       .expect((r) => {
-        // Resposta anti-enumeração: mesmo shape de uma conta real (máscara plausível, não null).
-        expect(r.body.sent).toBe(true);
-        expect(typeof r.body.destination_mask).toBe("string");
+        expect(r.body.code).toBe("ACCOUNT_NOT_FOUND");
+        expect(r.body.error).toBe("Não encontramos nenhuma conta cadastrada com este e-mail.");
       });
   });
 

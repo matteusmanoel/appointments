@@ -23,6 +23,7 @@ import {
   OTP_MAX_ATTEMPTS,
   OTP_MAX_REQUESTS_PER_WINDOW,
   OTP_REQUEST_WINDOW_MINUTES,
+  OTP_RESEND_COOLDOWN_SECONDS,
   type OtpChannel,
 } from "../lib/password-otp.js";
 
@@ -358,7 +359,12 @@ async function findAccountByEmail(email: string): Promise<OtpAccount | null> {
  *   e envia o código de 6 dígitos (10 min) para esse número, com o botão "Copiar código".
  * - E-mail (secundário): recebe { email, channel: "email" }.
  * - Compatibilidade: { email } sem phone no canal WhatsApp mantém o fluxo antigo (conta pelo e-mail).
- * Resposta neutra (sempre 200) para não revelar se a conta existe.
+ *
+ * Checagem prévia da conta (pedido do produto): só responde 200 quando a conta existe e o código foi gerado.
+ * - WhatsApp sem conta vinculada → 404 ACCOUNT_NOT_FOUND.
+ * - E-mail sem conta cadastrada → 404 ACCOUNT_NOT_FOUND.
+ * - WhatsApp vinculado a mais de uma conta → 409 AMBIGUOUS_PHONE (orienta usar o e-mail).
+ * O rate limit por IP (otpRequestRateLimit) continua valendo antes desta checagem.
  */
 authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: Response): Promise<void> => {
   const parsed = otpRequestBody.safeParse(req.body);
@@ -388,19 +394,22 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
     }
   }
 
-  // Máscara pública idêntica para conta existente ou não (anti-enumeração): nunca revela
-  // dígitos reais do telefone; o e-mail é sempre derivado do valor submetido (minúsculo).
+  // Máscara pública: nunca revela dígitos reais do telefone; o e-mail é derivado do valor submetido (minúsculo).
   const publicMask = (ch: OtpChannel): string => (ch === "whatsapp" ? "+55 ••• ••••" : maskEmail(email));
-  const fakeChannel: OtpChannel = requested === "whatsapp" && isWhatsappOtpConfigured() ? "whatsapp" : "email";
-  const neutral = { sent: true as const, channel: fakeChannel, destination_mask: publicMask(fakeChannel) };
+  const notFound = byPhone
+    ? { error: "Não encontramos nenhuma conta vinculada a este WhatsApp.", code: "ACCOUNT_NOT_FOUND" }
+    : { error: "Não encontramos nenhuma conta cadastrada com este e-mail.", code: "ACCOUNT_NOT_FOUND" };
   try {
     let row: OtpAccount | null = null;
     if (byPhone && phoneInfo?.ok) {
       const matches = await findAccountsByLinkedPhone(phoneInfo.keys);
       if (matches.length > 1) {
-        // Número vinculado a mais de uma conta: não escolhe por conta própria (neutro).
-        console.warn("[auth/otp] número vinculado a mais de uma conta; pedido ignorado");
-        res.status(200).json(neutral);
+        // Número vinculado a mais de uma conta: não escolhe por conta própria; orienta usar o e-mail.
+        console.warn("[auth/otp] número vinculado a mais de uma conta; pedido recusado");
+        res.status(409).json({
+          error: "Este WhatsApp está vinculado a mais de uma conta. Use seu e-mail para recuperar a senha.",
+          code: "AMBIGUOUS_PHONE",
+        });
         return;
       }
       row = matches[0] ?? null;
@@ -408,19 +417,50 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
       row = await findAccountByEmail(email);
     }
     if (!row) {
-      res.status(200).json(neutral);
+      res.status(404).json(notFound);
       return;
     }
 
     // Anti-spam por conta (compartilhado via banco, vale também em Lambda).
-    const recent = await pool.query<{ n: string }>(
-      `SELECT count(*)::int AS n FROM public.password_reset_otps
+    // Conta os pedidos da janela E se ainda existe um código ativo (não consumido e não expirado).
+    const recent = await pool.query<{ n: string; active: string }>(
+      `SELECT count(*)::int AS n,
+              count(*) FILTER (WHERE consumed_at IS NULL AND expires_at > now())::int AS active
+       FROM public.password_reset_otps
        WHERE profile_id = $1 AND created_at > now() - ($2 || ' minutes')::interval`,
       [row.id, String(OTP_REQUEST_WINDOW_MINUTES)]
     );
-    if (Number(recent.rows[0]?.n ?? 0) >= OTP_MAX_REQUESTS_PER_WINDOW) {
-      res.status(200).json(neutral);
+    const recentCount = Number(recent.rows[0]?.n ?? 0);
+    const activeCount = Number(recent.rows[0]?.active ?? 0);
+    // Enquanto há código válido, o teto por conta segura reenvios repetidos.
+    // Depois que o código expira (ou é consumido), o reenvio precisa funcionar: o teto da janela
+    // de 15 min não pode bloquear um novo código, porque a validade é de 10 min e o usuário
+    // volta a pedir justamente depois de expirar. Nesse caso valem o rate limit por IP e um
+    // intervalo mínimo entre envios (abaixo).
+    if (recentCount >= OTP_MAX_REQUESTS_PER_WINDOW && activeCount > 0) {
+      res.setHeader("Retry-After", String(OTP_REQUEST_WINDOW_MINUTES * 60));
+      res.status(429).json({
+        error: "Muitos códigos pedidos em pouco tempo. Aguarde alguns minutos e tente de novo.",
+        code: "OTP_RATE_LIMITED",
+      });
       return;
+    }
+    if (activeCount === 0 && recentCount > 0) {
+      const last = await pool.query<{ recent: boolean }>(
+        `SELECT created_at > now() - ($2 || ' seconds')::interval AS recent
+         FROM public.password_reset_otps
+         WHERE profile_id = $1
+         ORDER BY created_at DESC LIMIT 1`,
+        [row.id, String(OTP_RESEND_COOLDOWN_SECONDS)]
+      );
+      if (last.rows[0]?.recent) {
+        res.setHeader("Retry-After", String(OTP_RESEND_COOLDOWN_SECONDS));
+        res.status(429).json({
+          error: "Aguarde um instante antes de pedir outro código.",
+          code: "OTP_RATE_LIMITED",
+        });
+        return;
+      }
     }
 
     // No fluxo por número, o código vai para o número informado (que é o vinculado à conta).
@@ -478,7 +518,7 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
     res.status(200).json({ sent: true, channel: usedChannel, destination_mask: publicMask(usedChannel) });
   } catch (err) {
     console.error("[auth/otp/request] error:", err);
-    res.status(200).json(neutral);
+    res.status(500).json({ error: "Não foi possível enviar o código. Tente novamente em alguns minutos." });
   }
 });
 
