@@ -231,6 +231,18 @@ export async function ensureCriticalSchema(): Promise<void> {
     )
     .catch(() => {});
 
+  // Allowlist / blocklist da IA por número (ver supabase/migrations/20261219140000_ai_settings_phone_access.sql).
+  await pool
+    .query(
+      `ALTER TABLE public.barbershop_ai_settings
+       ADD COLUMN IF NOT EXISTS phone_access_mode TEXT NOT NULL DEFAULT 'all',
+       ADD COLUMN IF NOT EXISTS allowed_phones TEXT[] NOT NULL DEFAULT '{}'::text[],
+       ADD COLUMN IF NOT EXISTS blocked_phones TEXT[] NOT NULL DEFAULT '{}'::text[]`
+    )
+    .catch((e) => {
+      if (!isUndefinedTableOrColumn(e)) throw e;
+    });
+
   // Barbershop geo (WhatsApp location pin)
   await pool
     .query(

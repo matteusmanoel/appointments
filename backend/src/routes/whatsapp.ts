@@ -25,6 +25,11 @@ import { aiUsageAlertThresholdPct, usageReachedThreshold } from "../ai/usage-ale
 import { requireWhatsAppConnectAllowed } from "../lib/billing-gates.js";
 import { knowledgeRouter } from "./knowledge.js";
 import { brPhoneMatchKeys, brPhonesMatch, canonicalizeBrPhoneDigits, phoneForUazapiConnect } from "../lib/phone-match.js";
+import {
+  isPhoneAccessMode,
+  normalizeAccessPhoneList,
+  type PhoneAccessMode,
+} from "../lib/ai-phone-access.js";
 import { webhookErrorText } from "../integrations/whatsapp/webhook-auth.js";
 import {
   defaultWhatsAppProvider,
@@ -1377,6 +1382,56 @@ whatsappRouter.post("/uazapi/send-test", async (req: Request, res: Response): Pr
   }
 });
 
+/** Postgres 42703 = coluna inexistente (migration de allowlist/blocklist ainda não aplicada). */
+function isUndefinedColumnError(e: unknown): boolean {
+  return (e as { code?: string })?.code === "42703";
+}
+
+type PhoneAccessColumns = {
+  phone_access_mode: string | null;
+  allowed_phones: string[] | null;
+  blocked_phones: string[] | null;
+};
+
+const DEFAULT_PHONE_ACCESS: PhoneAccessColumns = {
+  phone_access_mode: "all",
+  allowed_phones: [],
+  blocked_phones: [],
+};
+
+function phoneAccessResponse(row: Partial<PhoneAccessColumns> | null | undefined): {
+  phone_access_mode: PhoneAccessMode;
+  allowed_phones: string[];
+  blocked_phones: string[];
+} {
+  return {
+    phone_access_mode: isPhoneAccessMode(row?.phone_access_mode) ? row.phone_access_mode : "all",
+    allowed_phones: Array.isArray(row?.allowed_phones) ? row.allowed_phones : [],
+    blocked_phones: Array.isArray(row?.blocked_phones) ? row.blocked_phones : [],
+  };
+}
+
+/**
+ * Lê phone_access_mode / allowed_phones / blocked_phones. Se a migration ainda não foi
+ * aplicada (colunas ausentes), devolve os padrões em vez de quebrar a tela.
+ */
+async function loadPhoneAccessColumns(barbershopId: string): Promise<PhoneAccessColumns> {
+  try {
+    const r = await pool.query<PhoneAccessColumns>(
+      `SELECT phone_access_mode, allowed_phones, blocked_phones
+       FROM public.barbershop_ai_settings WHERE barbershop_id = $1`,
+      [barbershopId]
+    );
+    return r.rows[0] ?? DEFAULT_PHONE_ACCESS;
+  } catch (e) {
+    if (isUndefinedColumnError(e)) {
+      console.warn("whatsapp ai-settings: colunas de allowlist/blocklist ausentes; aplique supabase/migrations/20261219140000_ai_settings_phone_access.sql");
+      return DEFAULT_PHONE_ACCESS;
+    }
+    throw e;
+  }
+}
+
 /** GET /api/integrations/whatsapp/ai-settings — config da IA de atendimento */
 whatsappRouter.get("/ai-settings", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -1403,6 +1458,7 @@ whatsappRouter.get("/ai-settings", async (req: Request, res: Response): Promise<
       [barbershopId]
     );
     const row = r.rows[0];
+    const phoneAccess = phoneAccessResponse(row ? await loadPhoneAccessColumns(barbershopId) : null);
     if (!row) {
       res.json({
         enabled: true,
@@ -1417,6 +1473,7 @@ whatsappRouter.get("/ai-settings", async (req: Request, res: Response): Promise<
         max_output_tokens: 350,
         typing_simulation: null,
         booking_buffer_minutes: 0,
+        ...phoneAccess,
         updated_at: new Date().toISOString(),
       });
       return;
@@ -1434,6 +1491,7 @@ whatsappRouter.get("/ai-settings", async (req: Request, res: Response): Promise<
       max_output_tokens: row.max_output_tokens ?? undefined,
       typing_simulation: row.typing_simulation ?? undefined,
       booking_buffer_minutes: row.booking_buffer_minutes ?? 0,
+      ...phoneAccess,
       updated_at: row.updated_at,
     });
   } catch (e) {
@@ -1494,6 +1552,9 @@ const aiSettingsBody = z.object({
   max_output_tokens: z.number().int().min(50).max(4096).nullable().optional(),
   typing_simulation: typingSimulationSchema,
   booking_buffer_minutes: z.number().int().min(0).max(30).optional(),
+  phone_access_mode: z.enum(["all", "allowlist", "blocklist"]).optional(),
+  allowed_phones: z.array(z.string()).max(500).optional(),
+  blocked_phones: z.array(z.string()).max(500).optional(),
 });
 
 /** PUT /api/integrations/whatsapp/ai-settings — atualiza config da IA */
@@ -1554,14 +1615,42 @@ whatsappRouter.put("/ai-settings", async (req: Request, res: Response): Promise<
     const max_output_tokens = data.max_output_tokens !== undefined ? data.max_output_tokens : current.max_output_tokens;
     const typing_simulation = data.typing_simulation !== undefined ? (data.typing_simulation == null ? null : JSON.stringify(data.typing_simulation)) : (current.typing_simulation != null ? JSON.stringify(current.typing_simulation) : null);
     const booking_buffer_minutes = data.booking_buffer_minutes !== undefined ? data.booking_buffer_minutes : (current.booking_buffer_minutes ?? 0);
-    await pool.query(
-      `INSERT INTO public.barbershop_ai_settings (barbershop_id, enabled, timezone, model, model_premium, temperature, system_prompt_override, agent_profile, additional_instructions, max_output_tokens, typing_simulation, booking_buffer_minutes, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12, now())
-       ON CONFLICT (barbershop_id) DO UPDATE SET
-         enabled = $2, timezone = $3, model = $4, model_premium = $5, temperature = $6, system_prompt_override = $7,
-         agent_profile = $8::jsonb, additional_instructions = $9, max_output_tokens = $10, typing_simulation = $11::jsonb, booking_buffer_minutes = $12, updated_at = now()`,
-      [barbershopId, enabled, timezone, model, model_premium, temperature, system_prompt_override, agent_profile, additional_instructions, max_output_tokens, typing_simulation, booking_buffer_minutes]
-    );
+    // Allowlist / blocklist: campos omitidos preservam o valor atual; listas são normalizadas (dígitos, DDI 55, sem duplicados).
+    const phoneAccessRequested =
+      data.phone_access_mode !== undefined || data.allowed_phones !== undefined || data.blocked_phones !== undefined;
+    const currentPhoneAccess = phoneAccessResponse(await loadPhoneAccessColumns(barbershopId));
+    const phone_access_mode = data.phone_access_mode ?? currentPhoneAccess.phone_access_mode;
+    const allowed_phones = data.allowed_phones !== undefined ? normalizeAccessPhoneList(data.allowed_phones) : currentPhoneAccess.allowed_phones;
+    const blocked_phones = data.blocked_phones !== undefined ? normalizeAccessPhoneList(data.blocked_phones) : currentPhoneAccess.blocked_phones;
+    const baseParams = [barbershopId, enabled, timezone, model, model_premium, temperature, system_prompt_override, agent_profile, additional_instructions, max_output_tokens, typing_simulation, booking_buffer_minutes];
+    try {
+      await pool.query(
+        `INSERT INTO public.barbershop_ai_settings (barbershop_id, enabled, timezone, model, model_premium, temperature, system_prompt_override, agent_profile, additional_instructions, max_output_tokens, typing_simulation, booking_buffer_minutes, phone_access_mode, allowed_phones, blocked_phones, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12, $13, $14::text[], $15::text[], now())
+         ON CONFLICT (barbershop_id) DO UPDATE SET
+           enabled = $2, timezone = $3, model = $4, model_premium = $5, temperature = $6, system_prompt_override = $7,
+           agent_profile = $8::jsonb, additional_instructions = $9, max_output_tokens = $10, typing_simulation = $11::jsonb, booking_buffer_minutes = $12,
+           phone_access_mode = $13, allowed_phones = $14::text[], blocked_phones = $15::text[], updated_at = now()`,
+        [...baseParams, phone_access_mode, allowed_phones, blocked_phones]
+      );
+    } catch (e) {
+      if (!isUndefinedColumnError(e)) throw e;
+      // Migration de allowlist/blocklist ainda não aplicada.
+      if (phoneAccessRequested) {
+        res.status(503).json({
+          error: "Allowlist/blocklist indisponível: aplique a migration de phone_access_mode no banco antes de salvar.",
+        });
+        return;
+      }
+      await pool.query(
+        `INSERT INTO public.barbershop_ai_settings (barbershop_id, enabled, timezone, model, model_premium, temperature, system_prompt_override, agent_profile, additional_instructions, max_output_tokens, typing_simulation, booking_buffer_minutes, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12, now())
+         ON CONFLICT (barbershop_id) DO UPDATE SET
+           enabled = $2, timezone = $3, model = $4, model_premium = $5, temperature = $6, system_prompt_override = $7,
+           agent_profile = $8::jsonb, additional_instructions = $9, max_output_tokens = $10, typing_simulation = $11::jsonb, booking_buffer_minutes = $12, updated_at = now()`,
+        baseParams
+      );
+    }
     const r = await pool.query<{
       enabled: boolean; timezone: string; model: string; model_premium: string | null; temperature: number;
       system_prompt_override: string | null; agent_profile: unknown; additional_instructions: string | null;
@@ -1580,6 +1669,7 @@ whatsappRouter.put("/ai-settings", async (req: Request, res: Response): Promise<
       max_output_tokens: row.max_output_tokens ?? undefined,
       typing_simulation: row.typing_simulation ?? undefined,
       booking_buffer_minutes: row.booking_buffer_minutes ?? 0,
+      ...phoneAccessResponse(await loadPhoneAccessColumns(barbershopId)),
     });
   } catch (e) {
     console.error("whatsapp ai-settings put:", e);
