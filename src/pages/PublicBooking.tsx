@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { publicApi } from "@/lib/api";
+import { EntityAvatar } from "@/components/EntityAvatar";
 import { getTimeSlotsForDay, isPastDay, isSlotBookable, type BarberSchedule } from "@/lib/slots";
 import { formatPhoneAsTyped } from "@/lib/input-masks";
 import {
@@ -69,6 +70,7 @@ type Confirmation = {
   shopPhone: string | null;
   services: { name: string; price: number }[];
   barberName: string;
+  barberPhotoUrl?: string | null;
   date: Date;
   time: string;
   clientName: string;
@@ -206,6 +208,7 @@ export default function PublicBooking() {
       shopPhone: barbershop?.phone ?? null,
       services: chosen.map((s) => ({ name: s.name, price: Number(s.price) })),
       barberName: barbers.find((b) => b.id === barberIdUsed)?.name ?? "",
+      barberPhotoUrl: barbers.find((b) => b.id === barberIdUsed)?.photo_url ?? null,
       date: selectedDate,
       time: selectedTime,
       clientName: clientName.trim(),
@@ -411,6 +414,7 @@ export default function PublicBooking() {
     shopPhone: barbershop?.phone ?? null,
     services: selectedServices.map((s) => ({ name: s.name, price: Number(s.price) })),
     barberName: selectedBarber?.name ?? "",
+    barberPhotoUrl: selectedBarber?.photo_url ?? null,
     date: selectedDate,
     time: selectedTime,
     clientName: clientName.trim(),
@@ -474,7 +478,12 @@ export default function PublicBooking() {
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-white/55">Barbeiro</dt>
-              <dd className="text-right font-medium">{shown.barberName || "Sem preferência"}</dd>
+              <dd className="flex items-center justify-end gap-2 text-right font-medium">
+                {shown.barberName && (
+                  <span aria-hidden className="inline-flex"><EntityAvatar name={shown.barberName} photoUrl={shown.barberPhotoUrl} size="xs" /></span>
+                )}
+                {shown.barberName || "Sem preferência"}
+              </dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-white/55">Data</dt>
@@ -758,7 +767,12 @@ export default function PublicBooking() {
                     <span className="flex items-center gap-2 text-white/45">
                       <User className="h-4 w-4" /> Barbeiro
                     </span>
-                    <span className="text-white">{selectedBarber?.name ?? "Sem preferência"}</span>
+                    <span className="flex items-center gap-2 text-white">
+                      {selectedBarber && (
+                        <span aria-hidden className="inline-flex"><EntityAvatar name={selectedBarber.name} photoUrl={selectedBarber.photo_url} size="xs" /></span>
+                      )}
+                      {selectedBarber?.name ?? "Sem preferência"}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="flex items-center gap-2 text-white/45">
@@ -850,7 +864,7 @@ export default function PublicBooking() {
                       className={choiceShell(b.id === barberId)}>
                       <span className={choiceBody}>
                         <span className="flex min-w-0 items-center gap-[clamp(0.5rem,3cqw,0.85rem)]">
-                          <User className={choiceIcon} />
+                          <span aria-hidden className="inline-flex shrink-0"><EntityAvatar name={b.name} photoUrl={b.photo_url} size="md" /></span>
                           <span className={choiceTitle}>{b.name}</span>
                         </span>
                       </span>

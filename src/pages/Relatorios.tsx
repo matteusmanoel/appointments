@@ -45,6 +45,7 @@ import {
 import { useMobilePageTitle } from "@/components/layout/mobile-page-title";
 import { formatBRL } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { NotificationsReport } from "@/components/reports/NotificationsReport";
 
 const COLUMN_IDS = [
   "data",
@@ -153,7 +154,7 @@ function getCellValue(apt: AppointmentListItem, colId: (typeof COLUMN_IDS)[numbe
   }
 }
 
-export default function Relatorios() {
+function AgendamentosReport() {
   useMobilePageTitle("Relatórios");
   const { profile } = useAuth();
   const profileId = profile?.id;
@@ -504,6 +505,48 @@ export default function Relatorios() {
           </div>
         </SheetContent>
       </Sheet>
+    </div>
+  );
+}
+
+type ReportView = "agendamentos" | "notificacoes";
+
+export default function Relatorios() {
+  const [view, setView] = useState<ReportView>("agendamentos");
+  const options: Array<{ id: ReportView; label: string }> = [
+    { id: "agendamentos", label: "Agendamentos" },
+    { id: "notificacoes", label: "Notificações" },
+  ];
+  return (
+    <div className="space-y-6">
+      <div role="tablist" aria-label="Tipo de relatório" className="inline-flex rounded-lg bg-muted p-1">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="tab"
+            aria-selected={view === o.id}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              view === o.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => setView(o.id)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {view === "agendamentos" ? (
+        <AgendamentosReport />
+      ) : (
+        <>
+          <div className="max-md:hidden">
+            <h1 className="text-2xl font-bold text-foreground">Relatórios</h1>
+            <p className="mt-1 text-muted-foreground">Lembretes e reengajamento enviados aos clientes.</p>
+          </div>
+          <NotificationsReport />
+        </>
+      )}
     </div>
   );
 }

@@ -26,6 +26,8 @@ import {
   BookOpen,
   HelpCircle,
   FileCode2,
+  ArrowLeft,
+  Webhook,
 } from "lucide-react";
 import {
   ApiError,
@@ -78,6 +80,8 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { hasPro, hasPremium } from "@/lib/plan";
+import { IntegrationsPanel } from "@/components/integrations/IntegrationsPanel";
+import { isIntegrationTabHidden } from "@/lib/feature-flags";
 import { SubscriptionCard } from "@/components/billing/SubscriptionCard";
 import { AccountCheckoutModal } from "@/components/CheckoutModal";
 import { format, subDays } from "date-fns";
@@ -105,8 +109,8 @@ const settingsSections = [
   },
   {
     id: "whatsapp",
-    title: "WhatsApp (IA)",
-    description: "WhatsApp, IA e avisos",
+    title: "WhatsApp e assistente",
+    description: "Conexão, horários, IA e avisos",
     icon: MessageCircle,
   },
   {
@@ -771,6 +775,50 @@ export default function Configuracoes() {
     },
   });
 
+  const openWhatsappSection = (step: string) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("secao", "whatsapp");
+      next.set("step", step);
+      return next;
+    });
+
+  const closeWhatsappSection = () =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("secao");
+        next.delete("step");
+        next.delete("openDiagnostic");
+        return next;
+      },
+      { replace: false },
+    );
+
+  if (searchParams.get("secao") === "whatsapp") {
+    return (
+      <div className="animate-fade-in min-w-0 space-y-4">
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-2 min-h-10 gap-1.5 text-muted-foreground hover:text-foreground"
+            onClick={closeWhatsappSection}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Voltar para Configurações
+          </Button>
+          <div className="max-md:hidden">
+            <h1 className="page-title">WhatsApp e assistente</h1>
+            <p className="page-subtitle">Conexão, assistente, n8n e chaves de API</p>
+          </div>
+        </div>
+        <IntegrationsPanel />
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="animate-fade-in">
@@ -900,7 +948,7 @@ export default function Configuracoes() {
                 section.id === "hours"
                   ? () =>
                       canUseWhatsAppAndNotifications
-                        ? navigate("/app/integracoes?step=hours")
+                        ? openWhatsappSection("hours")
                         : setHoursOpen(true)
                   : section.id === "booking"
                     ? openBooking
@@ -908,7 +956,7 @@ export default function Configuracoes() {
                       ? () => setSecurityOpen(true)
                       : section.id === "whatsapp"
                         ? canUseWhatsAppAndNotifications
-                          ? () => navigate("/app/integracoes")
+                          ? () => openWhatsappSection("connect")
                           : () => setShowUpgradeModal(true)
                         : section.id === "payments"
                           ? () => setPaymentsOpen(true)
@@ -954,6 +1002,39 @@ export default function Configuracoes() {
                 </button>
               );
             })}
+
+          {!isIntegrationTabHidden("api-keys") && (
+            <button
+              type="button"
+              className="stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 transition-colors hover:border-accent/50"
+              onClick={
+                canUseWhatsAppAndNotifications
+                  ? () => openWhatsappSection("api-keys")
+                  : () => setShowUpgradeModal(true)
+              }
+            >
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <Webhook className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
+              </div>
+              <div className="min-w-0 flex-1 text-left">
+                <h3 className="font-semibold text-base text-foreground">
+                  API e n8n
+                  {!canUseWhatsAppAndNotifications && (
+                    <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-primary">
+                      <Lock className="h-3 w-3" />
+                      (Plano Profissional)
+                    </span>
+                  )}
+                </h3>
+                <p className="text-muted-foreground mt-0.5 text-sm">Chaves de API e webhook do n8n</p>
+              </div>
+              {canUseWhatsAppAndNotifications ? (
+                <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
+              ) : (
+                <Lock className="w-5 h-5 shrink-0 text-muted-foreground" />
+              )}
+            </button>
+          )}
         </div>
 
         <div className="mt-12 max-w-3xl space-y-4">
@@ -1479,11 +1560,11 @@ export default function Configuracoes() {
             <p className="text-sm text-muted-foreground mb-4">
               Você também pode configurar horários e exceções na página{" "}
               <Link
-                to="/app/integracoes?step=hours"
+                to="/app/configuracoes?secao=whatsapp&step=hours"
                 className="text-primary font-medium underline underline-offset-2 hover:no-underline"
                 onClick={() => setHoursOpen(false)}
               >
-                Integrações
+                WhatsApp e assistente
               </Link>
               .
             </p>

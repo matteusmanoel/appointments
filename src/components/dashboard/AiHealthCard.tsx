@@ -123,8 +123,8 @@ export function AiHealthCard() {
           <Link
             to={
               nativeAiUiEnabled
-                ? "/app/integracoes?step=preview"
-                : "/app/integracoes?step=connect"
+                ? "/app/configuracoes?secao=whatsapp&step=preview"
+                : "/app/configuracoes?secao=whatsapp&step=connect"
             }
             className="text-xs text-primary hover:underline mt-2 block"
           >

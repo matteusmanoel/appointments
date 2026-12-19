@@ -7,7 +7,7 @@ import { MobileNavSheet } from "./MobileNavSheet";
 vi.mock("./SidebarContent", () => ({
   SidebarContent: ({ onNavigate }: { onNavigate?: () => void }) => (
     <nav>
-      <Link to="/app/integracoes" onClick={onNavigate}>
+      <Link to="/app/relatorios" onClick={onNavigate}>
         Integrações
       </Link>
       {/* Link sem onNavigate: simula navegação que não passa pelo clique do item */}
@@ -58,7 +58,7 @@ describe("MobileNavSheet", () => {
     const router = renderSheet();
     fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
     fireEvent.click(screen.getByRole("link", { name: "Integrações" }));
-    expect(router.pathname).toBe("/app/integracoes");
+    expect(router.pathname).toBe("/app/relatorios");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

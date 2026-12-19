@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles, CheckCircle2, Circle, Settings, Scissors, Users, MessageCircle, Lock } from "lucide-react";
 import { hasPro } from "@/lib/plan";
@@ -38,31 +38,9 @@ export function SetupChecklist({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [, forceRender] = useState(0);
 
-  if (loading) {
-    return (
-      <div className="mb-6 rounded-lg border border-border/50 bg-muted/30 p-4 animate-pulse">
-        <div className="h-5 w-48 bg-muted rounded mb-3" />
-        <div className="space-y-2">
-          <div className="h-4 w-full bg-muted rounded" />
-          <div className="h-4 w-full bg-muted rounded" />
-          <div className="h-4 w-3/4 bg-muted rounded" />
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="mb-6 rounded-lg border border-amber-500/50 bg-amber-500/10 p-4">
-        <p className="text-sm text-amber-700 dark:text-amber-400 mb-2">
-          Não foi possível carregar o status do setup.
-        </p>
-        <Link to="/app/configuracoes" className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline">
-          Configurar manualmente →
-        </Link>
-      </div>
-    );
-  }
+  const completeKey = `navalhia_setup_complete_${barbershop?.id ?? profile?.barbershop_id ?? ""}`;
+  const hasId = !!(barbershop?.id ?? profile?.barbershop_id);
+  const dataReady = !loading && !error;
 
   const configDone =
     !!barbershop?.name?.trim() &&
@@ -76,6 +54,32 @@ export function SetupChecklist({
   /** Essential: WhatsApp IA é upgrade — nunca conta como "concluído" no checklist. */
   const whatsappDone = isPro && whatsappConnected;
   const allDone = configDone && servicesDone && barbersDone && whatsappDone;
+
+  useEffect(() => {
+    if (!dataReady || !hasId) return;
+    try {
+      if (allDone) localStorage.setItem(completeKey, "1");
+      else localStorage.removeItem(completeKey);
+    } catch {
+      /* storage indisponível */
+    }
+  }, [dataReady, hasId, allDone, completeKey]);
+
+  /** Sem skeleton: só renderiza quando os dados confirmam itens pendentes (evita flash e layout shift). */
+  if (loading) return null;
+
+  if (error) {
+    return (
+      <div className="mb-6 rounded-lg border border-amber-500/50 bg-amber-500/10 p-4">
+        <p className="text-sm text-amber-700 dark:text-amber-400 mb-2">
+          Não foi possível carregar o status do setup.
+        </p>
+        <Link to="/app/configuracoes" className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline">
+          Configurar manualmente →
+        </Link>
+      </div>
+    );
+  }
 
   if (allDone) return null;
 
@@ -101,7 +105,7 @@ export function SetupChecklist({
     {
       done: whatsappDone,
       label: "Conectar WhatsApp (recepcionista 24h)",
-      to: "/app/integracoes?step=connect",
+      to: "/app/configuracoes?secao=whatsapp&step=connect",
       icon: MessageCircle,
       proOnly: true,
       isPro,

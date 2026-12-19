@@ -10,9 +10,9 @@ import {
   trackPageView,
 } from "@/lib/tracking";
 
-/** Aparência única para os dois botões: Aceitar e Recusar têm o mesmo peso visual. */
+/** Aparência única para os dois botões: Aceitar e Recusar têm o mesmo peso visual (escolha livre, sem indução). */
 const CHOICE_BUTTON_CLASS =
-  "min-h-10 rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "min-h-10 rounded-xl border border-border bg-secondary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-secondary/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /**
  * Banner mínimo e acessível de consentimento (LGPD) para pixels de marketing.
@@ -48,7 +48,7 @@ export function ConsentBanner() {
   const positionCls = inApp
     ? "bottom-[calc(var(--mobile-bottom-nav-h)+env(safe-area-inset-bottom))] md:bottom-0"
     : "bottom-0";
-  const wrapperCls = `fixed inset-x-0 ${positionCls} z-[80] p-2 pb-2 md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none`;
+  const wrapperCls = `fixed inset-x-0 ${positionCls} z-[80] p-3 pb-3 md:right-auto md:max-w-md md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none`;
 
   if (!available) {
     return (
@@ -59,15 +59,15 @@ export function ConsentBanner() {
         aria-describedby={descId}
         className={wrapperCls}
       >
-        <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-3 md:p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
-          <h2 id={titleId} className="text-sm font-semibold text-white">
+        <div className="pointer-events-auto rounded-2xl border border-border/70 bg-card/95 p-4 text-left text-card-foreground shadow-lg backdrop-blur-md">
+          <h2 id={titleId} className="text-sm font-semibold text-foreground">
             Preferências de cookies
           </h2>
-          <p id={descId} className="mt-2 text-sm text-white/70 leading-relaxed">
+          <p id={descId} className="mt-2 text-sm text-muted-foreground leading-relaxed">
             No momento não usamos cookies nem identificadores de marketing (Meta ou TikTok) neste site. Usamos apenas o
             armazenamento essencial para o funcionamento, como manter você conectado e lembrar suas preferências.
             Detalhes na{" "}
-            <Link to={PRIVACY_POLICY_PATH} className="underline underline-offset-4 hover:text-white">
+            <Link to={PRIVACY_POLICY_PATH} className="underline underline-offset-4 hover:text-foreground">
               Política de Privacidade
             </Link>
             .
@@ -102,19 +102,19 @@ export function ConsentBanner() {
       aria-describedby={descId}
       className={wrapperCls}
     >
-      <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-3 md:p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
-        <h2 id={titleId} className="text-sm font-semibold text-white">
+      <div className="pointer-events-auto rounded-2xl border border-border/70 bg-card/95 p-4 text-left text-card-foreground shadow-lg backdrop-blur-md">
+        <h2 id={titleId} className="text-sm font-semibold text-foreground">
           Cookies e dados de marketing
         </h2>
-        <p className={`mt-1 text-xs leading-snug text-white/70 md:hidden ${details ? "hidden" : ""}`}>
+        <p className={`mt-1 text-xs leading-snug text-muted-foreground md:hidden ${details ? "hidden" : ""}`}>
           Usamos cookies da Meta e do TikTok para medir anúncios, só se você aceitar.{" "}
-          <button type="button" onClick={() => setDetails(true)} className="underline underline-offset-4 hover:text-white">
+          <button type="button" onClick={() => setDetails(true)} className="underline underline-offset-4 hover:text-foreground">
             Detalhes
           </button>
         </p>
         <p
           id={descId}
-          className={`mt-2 max-h-[40dvh] overflow-y-auto text-sm text-white/70 leading-relaxed md:block ${details ? "block" : "hidden"}`}
+          className={`mt-2 max-h-[40dvh] overflow-y-auto text-sm text-muted-foreground leading-relaxed md:block ${details ? "block" : "hidden"}`}
         >
           Se você aceitar, usamos cookies e identificadores da Meta e do TikTok para medir anúncios (visitas, início
           de checkout e compra). Também guardamos neste navegador, por até 90 dias, a origem do seu acesso (UTM e
@@ -122,7 +122,7 @@ export function ConsentBanner() {
           Esses destinatários ficam fora do Brasil (transferência internacional de dados). Se você recusar, nenhum
           script é carregado e nada disso é coletado ou enviado. Você pode mudar a escolha a qualquer momento no
           link Cookies do rodapé. Detalhes na{" "}
-          <Link to={PRIVACY_POLICY_PATH} className="underline underline-offset-4 hover:text-white">
+          <Link to={PRIVACY_POLICY_PATH} className="underline underline-offset-4 hover:text-foreground">
             Política de Privacidade
           </Link>
           .

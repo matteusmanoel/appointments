@@ -69,6 +69,7 @@ import {
   type StepFlowStep,
   type StepReviewItem,
 } from "@/components/shared";
+import { ReviewOptionalField } from "@/components/shared/ReviewOptionalField";
 import { SERVICE_CATEGORY_HELP } from "@/lib/service-templates";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -129,6 +130,7 @@ import {
   FiltersBar,
   FiltersBarField,
 } from "@/components/appointments/FiltersBar";
+import { EntityAvatar } from "@/components/EntityAvatar";
 import { DayTimeline, DayTimelineSkeleton } from "@/components/appointments/DayTimeline";
 import { formatTimelineDayLabel, WeekDayStrip } from "@/components/appointments/WeekDayStrip";
 import { formatBRL, formatPhone } from "@/lib/format";
@@ -1612,7 +1614,12 @@ export default function Agendamentos() {
                 key={b.id}
                 selected={editBarberId === b.id}
                 onSelect={() => form.setValue("barber_id", b.id, { shouldValidate: true })}
-                title={b.name}
+                title={
+                  <span className="flex items-center gap-2">
+                    <EntityAvatar name={b.name} photoUrl={b.photo_url} size="xs" />
+                    <span className="truncate">{b.name}</span>
+                  </span>
+                }
               />
             ))}
           </div>
@@ -1742,29 +1749,6 @@ export default function Agendamentos() {
       ),
     },
     {
-      id: "notes",
-      question: "Alguma observação?",
-      incentive: "Opcional. Só a equipe vê.",
-      optional: true,
-      skip: isEditingAppointment,
-      onSkip: () => form.setValue("notes", ""),
-      content: (
-        <div className="space-y-1.5">
-          <Label htmlFor="create-appointment-notes" className="sr-only">
-            Observações (opcional)
-          </Label>
-          <Textarea
-            id="create-appointment-notes"
-            rows={4}
-            autoFocus
-            placeholder="Ex.: cliente prefere máquina 2 nas laterais"
-            value={createNotes ?? ""}
-            onChange={(e) => form.setValue("notes", e.target.value)}
-          />
-        </div>
-      ),
-    },
-    {
       id: "status",
       question: "Qual o status?",
       incentive: "Situação atual do agendamento.",
@@ -1783,6 +1767,15 @@ export default function Agendamentos() {
       ),
     },
   ];
+
+  const appointmentNotesField = (
+    <ReviewOptionalField
+      label="Observação"
+      value={createNotes}
+      placeholder="Ex.: cliente prefere máquina 2 nas laterais"
+      onChange={(v) => form.setValue("notes", v, { shouldDirty: true })}
+    />
+  );
 
   const appointmentReviewItems: StepReviewItem[] = [
     {
@@ -1810,7 +1803,6 @@ export default function Agendamentos() {
       stepId: "price",
     },
     { label: "Status", value: STATUS_LABELS[watchedStatusValue ?? "confirmed"], stepId: "status", hidden: !isEditingAppointment },
-    { label: "Observações", value: createNotes?.trim() || undefined, stepId: "notes", hidden: isEditingAppointment },
   ];
 
   const activeStatus = viewMode === "grade" ? gradeStatus : listStatus;
@@ -2448,15 +2440,18 @@ export default function Agendamentos() {
                       className="stat-card p-4 flex flex-col gap-2 min-h-[140px] cursor-pointer hover:ring-2 hover:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-shadow rounded-lg"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-medium text-foreground truncate">
-                            {apt.client_name}
-                          </p>
-                          {apt.client_phone && (
-                            <p className="text-xs text-muted-foreground">
-                              {formatPhoneDisplay(apt.client_phone)}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <EntityAvatar name={apt.client_name} photoUrl={apt.client_photo_url} size="sm" className="shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-medium text-foreground truncate">
+                              {apt.client_name}
                             </p>
-                          )}
+                            {apt.client_phone && (
+                              <p className="text-xs text-muted-foreground">
+                                {formatPhoneDisplay(apt.client_phone)}
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <span onClick={(e) => e.stopPropagation()}>
                           <EntityActionsMenu
@@ -2477,7 +2472,10 @@ export default function Agendamentos() {
                         <span className="text-muted-foreground">
                           Barbeiro:{" "}
                         </span>
-                        <span className="font-medium">{apt.barber_name}</span>
+                        <span className="inline-flex items-center gap-1.5 align-middle font-medium">
+                          <EntityAvatar name={apt.barber_name} photoUrl={apt.barber_photo_url} size="xs" className="h-5 w-5 text-[8px]" />
+                          {apt.barber_name}
+                        </span>
                       </p>
                       <p className="text-sm">
                         <span className="text-muted-foreground">Serviço: </span>
@@ -2603,6 +2601,7 @@ export default function Agendamentos() {
         title="Novo agendamento"
         reviewItems={appointmentReviewItems}
         submitLabel="Criar agendamento"
+        reviewFooter={appointmentNotesField}
         submitting={createMutation.isPending}
         onSubmit={async () => {
           const ok = await form.trigger();
@@ -2626,6 +2625,7 @@ export default function Agendamentos() {
         submitting={updateMutation.isPending || createMutation.isPending}
         steps={createAppointmentSteps}
         reviewItems={appointmentReviewItems}
+        reviewFooter={appointmentNotesField}
         onSubmit={async () => {
           await form.handleSubmit(onSubmit)();
         }}
@@ -2687,6 +2687,11 @@ export default function Agendamentos() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
+                      <EntityAvatar
+                        name={editingAppointment.client_name}
+                        photoUrl={editingAppointment.client_photo_url}
+                        size="md"
+                      />
                       <p className="text-lg font-semibold text-foreground">
                         {editingAppointment.client_name}
                       </p>
@@ -2792,7 +2797,15 @@ export default function Agendamentos() {
                   </div>
                   <div className="rounded-lg border border-border/60 bg-muted/30 px-4 py-3">
                     <p className="text-xs text-muted-foreground">Barbeiro</p>
-                    <p className="mt-1 text-sm font-medium text-foreground">
+                    <p className="mt-1 flex items-center gap-2 text-sm font-medium text-foreground">
+                      <EntityAvatar
+                        name={barbers.find((b) => b.id === editBarberId)?.name ?? editingAppointment.barber_name}
+                        photoUrl={
+                          barbers.find((b) => b.id === editBarberId)?.photo_url ??
+                          editingAppointment.barber_photo_url
+                        }
+                        size="xs"
+                      />
                       {(barbers.find((b) => b.id === editBarberId)?.name ??
                         editingAppointment.barber_name) ||
                         "—"}

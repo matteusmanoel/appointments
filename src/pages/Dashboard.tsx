@@ -182,7 +182,7 @@ export default function Dashboard() {
       <div className="page-header">
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="page-title">Salve, {greetingName}! 👋</h1>
+            <h1 className="page-title">Bem-vindo, {greetingName}! 👋</h1>
             <p className="page-subtitle max-md:hidden">
               {appointmentsError ? (
                 "Não foi possível carregar os atendimentos."
@@ -264,7 +264,7 @@ export default function Dashboard() {
           )}
         {whatsapp && !whatsapp.connected && (
           <Link
-            to="/app/integracoes?step=connect"
+            to="/app/configuracoes?secao=whatsapp&step=connect"
             className="text-sm font-medium text-primary hover:underline"
           >
             Conectar WhatsApp →

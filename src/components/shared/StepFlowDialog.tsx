@@ -391,7 +391,7 @@ export function StepFlowDialog({
         className={cn(
           "gap-0 overflow-hidden p-0 sm:p-0",
           "max-md:h-[88dvh] max-md:max-h-[88dvh] max-md:pb-0",
-          "md:h-auto md:max-h-[88dvh] md:max-w-lg",
+          "md:h-[560px] md:max-h-[85dvh] md:w-[540px] md:max-w-[calc(100vw-2rem)]",
         )}
         onKeyDown={handleKeyDown}
         onInteractOutside={(e) => {
@@ -432,13 +432,13 @@ export function StepFlowDialog({
         <div
           ref={bodyRef}
           data-testid="step-flow-body"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 pt-2 [-webkit-overflow-scrolling:touch]"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pb-6 pt-2 [-webkit-overflow-scrolling:touch]"
         >
           {onReview ? (
             <div
               key={STEP_FLOW_REVIEW_ID}
               data-step-id={STEP_FLOW_REVIEW_ID}
-              className="mx-auto flex w-full max-w-lg flex-col gap-5 animate-in fade-in duration-300 motion-reduce:animate-none"
+              className="mx-auto my-auto flex w-full max-w-lg flex-col gap-5 animate-in fade-in duration-300 motion-reduce:animate-none"
             >
               <div className="space-y-1.5">
                 <h2 className="text-2xl font-bold leading-tight tracking-tight">{reviewTitle}</h2>
@@ -458,7 +458,7 @@ export function StepFlowDialog({
                 key={step.id}
                 data-step-id={step.id}
                 className={cn(
-                  "mx-auto flex w-full max-w-lg flex-col gap-5 animate-in fade-in duration-300 motion-reduce:animate-none",
+                  "mx-auto my-auto flex w-full max-w-lg flex-col gap-5 animate-in fade-in duration-300 motion-reduce:animate-none",
                   direction === "forward" ? "slide-in-from-right-4" : "slide-in-from-left-4",
                 )}
               >

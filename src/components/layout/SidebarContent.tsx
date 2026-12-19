@@ -11,7 +11,6 @@ import {
   Trophy,
   Settings,
   LogOut,
-  Key,
   PanelLeftClose,
   PanelRight,
   Store,
@@ -58,7 +57,6 @@ const navigation = (nativeAiUiEnabled
 ).filter((item) => !isRouteHidden(item.href));
 
 const bottomNavigation = [
-  { name: "Integrações", href: "/app/integracoes", icon: Key },
   { name: "Configurações", href: "/app/configuracoes", icon: Settings },
   { name: "Ajuda", href: "/app/ajuda/whatsapp", icon: HelpCircle },
 ];

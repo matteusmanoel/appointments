@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { EmptyState } from "@/components/EmptyState";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
+import { EntityAvatar } from "@/components/EntityAvatar";
 
 const TOP_N = 5;
 
@@ -32,31 +33,31 @@ export function RankingCard({ range }: RankingCardProps) {
   );
 
   const byBarber = useMemo(() => {
-    const map = new Map<string, { name: string; total: number }>();
+    const map = new Map<string, { name: string; photo?: string | null; total: number }>();
     for (const a of completed) {
       const id = a.barber_id ?? "__unknown__";
       const name = a.barber_name ?? "Barbeiro";
-      const prev = map.get(id) ?? { name, total: 0 };
+      const prev = map.get(id) ?? { name, photo: a.barber_photo_url, total: 0 };
       prev.total += Number(a.price ?? 0);
       map.set(id, prev);
     }
     return Array.from(map.entries())
-      .map(([id, { name, total }]) => ({ id, name, total }))
+      .map(([id, { name, photo, total }]) => ({ id, name, photo, total }))
       .sort((a, b) => b.total - a.total)
       .slice(0, TOP_N);
   }, [completed]);
 
   const byClient = useMemo(() => {
-    const map = new Map<string, { name: string; total: number }>();
+    const map = new Map<string, { name: string; photo?: string | null; total: number }>();
     for (const a of completed) {
       const id = a.client_id ?? "__unknown__";
       const name = a.client_name ?? "Cliente";
-      const prev = map.get(id) ?? { name, total: 0 };
+      const prev = map.get(id) ?? { name, photo: a.client_photo_url, total: 0 };
       prev.total += Number(a.price ?? 0);
       map.set(id, prev);
     }
     return Array.from(map.entries())
-      .map(([id, { name, total }]) => ({ id, name, total }))
+      .map(([id, { name, photo, total }]) => ({ id, name, photo, total }))
       .sort((a, b) => b.total - a.total)
       .slice(0, TOP_N);
   }, [completed]);
@@ -147,6 +148,7 @@ export function RankingCard({ range }: RankingCardProps) {
                 <span className="text-sm font-medium text-muted-foreground w-5">
                   {i + 1}º
                 </span>
+                <EntityAvatar name={item.name} photoUrl={item.photo} size="xs" />
                 <span className="font-medium text-foreground truncate">
                   {item.name}
                 </span>

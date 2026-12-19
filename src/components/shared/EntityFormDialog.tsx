@@ -43,7 +43,7 @@ export function EntityFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0 sm:max-w-xl md:max-w-2xl max-md:max-h-[92dvh] max-md:pb-0",
+          "flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0 sm:max-w-xl md:max-w-2xl md:min-h-[320px] max-md:max-h-[92dvh] max-md:pb-0",
           contentClassName,
         )}
       >

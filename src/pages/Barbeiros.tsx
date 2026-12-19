@@ -8,7 +8,10 @@ import { Plus, Clock, Scissors } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { GuideCard, GuideCardRow } from "@/components/guide/GuideCard";
 import { ErrorState } from "@/components/ErrorState";
-import { barbersApi } from "@/lib/api";
+import { barbersApi, type BarberListItem } from "@/lib/api";
+import { EntityAvatar } from "@/components/EntityAvatar";
+import { PhotoEditor } from "@/components/PhotoEditor";
+import { syncPhotoErrorMessage } from "@/lib/image-upload";
 import { formatPhoneBR, parsePhoneBR } from "@/lib/input-masks";
 import {
   ConfirmDialog,
@@ -103,15 +106,7 @@ const barberSchema = z.object({
 
 type BarberFormValues = z.infer<typeof barberSchema>;
 
-type Barber = {
-  id: string;
-  name: string;
-  phone?: string;
-  email?: string;
-  status: string;
-  commission_percentage: number;
-  schedule?: unknown;
-};
+type Barber = BarberListItem;
 
 export default function Barbeiros() {
   const queryClient = useQueryClient();
@@ -293,6 +288,44 @@ export default function Barbeiros() {
       toastError("Erro ao excluir barbeiro.", e);
     }
   };
+
+  const refreshBarbers = () => {
+    queryClient.invalidateQueries({ queryKey: ["barbers"] });
+  };
+
+  const renderPhotoEditor = (b: Barber) => (
+    <PhotoEditor
+      name={b.name}
+      photoUrl={b.photo_url}
+      size="lg"
+      onUpload={async (img) => {
+        const res = await barbersApi.uploadPhoto(b.id, {
+          image_base64: img.base64,
+          content_type: img.contentType,
+        });
+        refreshBarbers();
+        return res.photo_url;
+      }}
+      onRemove={async () => {
+        await barbersApi.deletePhoto(b.id);
+        refreshBarbers();
+      }}
+      onSync={
+        b.phone
+          ? async () => {
+              try {
+                const res = await barbersApi.syncPhoto(b.id);
+                refreshBarbers();
+                return res.photo_url;
+              } catch (e) {
+                throw new Error(syncPhotoErrorMessage(e));
+              }
+            }
+          : undefined
+      }
+      syncLabel="Sincronizar do WhatsApp"
+    />
+  );
 
   const schedule = form.watch("schedule") ?? defaultSchedule;
 
@@ -586,18 +619,11 @@ export default function Barbeiros() {
                 <div
                   key={barber.id}
                   className="stat-card cursor-pointer"
-                  onClick={() => openEdit(barber as Barber)}
+                  onClick={() => openEdit(barber)}
                 >
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center">
-                        <span className="text-xl font-semibold text-primary">
-                          {barber.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
-                        </span>
-                      </div>
+                      <EntityAvatar name={barber.name} photoUrl={barber.photo_url} size="lg" />
                       <div>
                         <h3 className="font-semibold text-foreground">
                           {barber.name}
@@ -615,8 +641,8 @@ export default function Barbeiros() {
                         }}
                       >
                         <EntityActionsMenu
-                          onEdit={() => openEdit(barber as Barber)}
-                          onDelete={() => setDeleteTarget(barber as Barber)}
+                          onEdit={() => openEdit(barber)}
+                          onDelete={() => setDeleteTarget(barber)}
                           isActive={barber.status === "active"}
                           onDeactivate={async () => {
                             await withToast(
@@ -714,6 +740,7 @@ export default function Barbeiros() {
       >
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {editingBarber && renderPhotoEditor(editingBarber)}
             <FormField
               control={form.control}
               name="name"
@@ -833,6 +860,7 @@ export default function Barbeiros() {
         title="Editar barbeiro"
         steps={barberSteps}
         reviewItems={barberReviewItems}
+        reviewFooter={editingBarber ? renderPhotoEditor(editingBarber) : undefined}
         onSubmit={() => form.handleSubmit(onSubmit)()}
         submitLabel="Salvar"
         submitting={updateMutation.isPending}

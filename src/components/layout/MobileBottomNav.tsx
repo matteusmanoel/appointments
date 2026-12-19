@@ -1,11 +1,11 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Calendar, Users, BarChart3, Menu } from "lucide-react";
+import { LayoutDashboard, Calendar, BrainCircuit, BarChart3, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const items = [
+  { name: "Inteligência", href: "/app/inteligencia", icon: BrainCircuit },
   { name: "Painel", href: "/app/dashboard", icon: LayoutDashboard },
   { name: "Agenda", href: "/app/agendamentos", icon: Calendar },
-  { name: "Clientes", href: "/app/clientes", icon: Users },
   { name: "Relatórios", href: "/app/relatorios", icon: BarChart3 },
 ];
 
@@ -28,7 +28,8 @@ export function MobileBottomNav({ onOpenMenu }: Props) {
     >
       <ul className="mx-auto flex h-[var(--mobile-bottom-nav-h)] max-w-xl items-stretch justify-around">
         {items.map((item) => {
-          const active = location.pathname === item.href;
+          const active =
+            location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
           return (
             <li key={item.href} className="flex-1">
               <Link
