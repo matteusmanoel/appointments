@@ -86,7 +86,7 @@ import { formatBRL } from "@/lib/format";
 const settingsSections = [
   {
     id: "business",
-    title: "Dados da NavalhIA",
+    title: "Dados da barbearia",
     description: "Nome, endereço e contato",
     icon: Store,
   },
@@ -734,33 +734,33 @@ export default function Configuracoes() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           <button
             type="button"
-            className="stat-card flex flex-col items-center gap-3 text-center p-6 hover:border-accent/50 transition-colors"
+            className="stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 hover:border-accent/50 transition-colors"
             onClick={openBusiness}
           >
-            <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-              <Store className="w-8 h-8 text-primary" />
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+              <Store className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h3 className="font-semibold text-base text-foreground">
-                Dados da NavalhIA
+                Dados da barbearia
               </h3>
               <p className="text-muted-foreground mt-0.5 text-sm">
                 Nome, endereço e contato
               </p>
             </div>
-            <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
           </button>
 
           {isPremium ? (
             <button
               type="button"
-              className="stat-card flex flex-col items-center gap-3 text-center p-6 transition-colors hover:border-accent/50"
+              className="stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 transition-colors hover:border-accent/50"
               onClick={() => setUnitsOpen(true)}
             >
-              <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                <Building2 className="w-8 h-8 text-primary" />
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <Building2 className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
               </div>
-              <div className="min-w-0 text-center">
+              <div className="min-w-0 flex-1 text-left">
                 <h3 className="font-semibold text-base text-foreground">
                   Unidades (filiais)
                 </h3>
@@ -768,18 +768,18 @@ export default function Configuracoes() {
                   Filiais da sua conta
                 </p>
               </div>
-              <ChevronRight className="w-5 h-5 text-muted-foreground" />
+              <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
             </button>
           ) : (
             <button
               type="button"
-              className="stat-card flex flex-col items-center gap-3 text-center p-6 transition-colors hover:border-accent/50"
+              className="stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 transition-colors hover:border-accent/50"
               onClick={() => setShowUnitsUpgradeModal(true)}
             >
-              <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                <Building2 className="w-8 h-8 text-primary" />
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <Building2 className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
               </div>
-              <div className="min-w-0 text-center">
+              <div className="min-w-0 flex-1 text-left">
                 <h3 className="font-semibold text-base text-foreground">
                   Unidades (filiais)
                   <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-primary">
@@ -797,12 +797,12 @@ export default function Configuracoes() {
 
           <Link
             to="/app/ajuda/whatsapp"
-            className="stat-card flex flex-col items-center gap-3 text-center p-6 hover:border-accent/50 transition-colors no-underline text-foreground"
+            className="stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 hover:border-accent/50 transition-colors no-underline text-foreground"
           >
-            <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-              <HelpCircle className="w-8 h-8 text-primary" />
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+              <HelpCircle className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h3 className="font-semibold text-base text-foreground">
                 Tutorial WhatsApp
               </h3>
@@ -810,17 +810,17 @@ export default function Configuracoes() {
                 Conectar e configurar o assistente
               </p>
             </div>
-            <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
           </Link>
 
           <Link
             to="/docs"
-            className="stat-card flex flex-col items-center gap-3 text-center p-6 hover:border-accent/50 transition-colors no-underline text-foreground"
+            className="stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 hover:border-accent/50 transition-colors no-underline text-foreground"
           >
-            <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-              <FileCode2 className="w-8 h-8 text-primary" />
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+              <FileCode2 className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h3 className="font-semibold text-base text-foreground">
                 Documentação da API
               </h3>
@@ -828,7 +828,7 @@ export default function Configuracoes() {
                 Endpoints para integrações
               </p>
             </div>
-            <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
           </Link>
 
           {settingsSections
@@ -857,13 +857,13 @@ export default function Configuracoes() {
                 <button
                   key={section.id}
                   type="button"
-                  className={`stat-card flex flex-col items-center gap-3 text-center p-6 transition-colors ${section.id === "hours" || section.id === "booking" || section.id === "security" || section.id === "whatsapp" || section.id === "payments" ? "hover:border-accent/50" : "opacity-90"}`}
+                  className={`stat-card flex w-full flex-row items-center gap-3 p-4 text-left sm:p-6 transition-colors ${section.id === "hours" || section.id === "booking" || section.id === "security" || section.id === "whatsapp" || section.id === "payments" ? "hover:border-accent/50" : "opacity-90"}`}
                   onClick={handleClick}
                 >
-                  <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <section.icon className="w-8 h-8 text-primary" />
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <section.icon className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
                   </div>
-                  <div className="flex-1 min-w-0 text-center">
+                  <div className="flex-1 min-w-0 flex-1 text-left">
                     <h3 className="font-semibold text-base text-foreground">
                       {section.title}
                       {isProOnly && (
@@ -889,7 +889,7 @@ export default function Configuracoes() {
                   {isProOnly ? (
                     <Lock className="w-5 h-5 text-muted-foreground shrink-0" />
                   ) : (
-                    <ChevronRight className="w-5 h-5 text-muted-foreground" />
+                    <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
                   )}
                 </button>
               );
@@ -948,7 +948,7 @@ export default function Configuracoes() {
       <EntityFormDialog
         open={businessOpen}
         onOpenChange={setBusinessOpen}
-        title="Dados da NavalhIA"
+        title="Dados da barbearia"
         description="Altere nome, contato e endereço."
         footer={
           <>

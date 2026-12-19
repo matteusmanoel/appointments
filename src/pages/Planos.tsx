@@ -68,7 +68,7 @@ export default function Planos() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
       <div className="hidden items-center justify-between md:flex">
         <div>
           <h1 className="text-2xl font-bold">Planos</h1>
@@ -83,17 +83,17 @@ export default function Planos() {
       </div>
 
       <Tabs defaultValue="planos">
-        <TabsList>
-          <TabsTrigger value="planos" className="gap-2">
-            <CreditCard className="h-4 w-4" />
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="planos" className="gap-1.5 px-2 text-xs sm:gap-2 sm:text-sm">
+            <CreditCard className="hidden h-4 w-4 sm:block" />
             Planos ({activePlans.length})
           </TabsTrigger>
-          <TabsTrigger value="assinaturas" className="gap-2">
-            <Users className="h-4 w-4" />
+          <TabsTrigger value="assinaturas" className="gap-1.5 px-2 text-xs sm:gap-2 sm:text-sm">
+            <Users className="hidden h-4 w-4 sm:block" />
             Assinaturas ({activeSubscriptions.length})
           </TabsTrigger>
-          <TabsTrigger value="cobrancas" className="gap-2">
-            <Receipt className="h-4 w-4" />
+          <TabsTrigger value="cobrancas" className="gap-1.5 px-2 text-xs sm:gap-2 sm:text-sm">
+            <Receipt className="hidden h-4 w-4 sm:block" />
             Cobranças
           </TabsTrigger>
         </TabsList>
@@ -179,7 +179,7 @@ export default function Planos() {
           setDeactivateTarget(null);
         }}
       />
-      <MobileCreateButton label="Novo plano" onClick={handleNewPlan} />
+      {!(plans.length === 0 && !plansLoading) && <MobileCreateButton label="Novo plano" onClick={handleNewPlan} />}
     </div>
   );
 }

@@ -22,7 +22,7 @@ function Harness() {
   const [open, setOpen] = useState(false);
   nav.navigate = useNavigate();
   nav.pathname = useLocation().pathname;
-  return <MobileNavSheet open={open} onOpenChange={setOpen} />;
+  return <MobileNavSheet open={open} onOpenChange={setOpen} onRequestLogout={() => {}} onRequestUpgrade={() => {}} />;
 }
 
 function renderSheet() {

@@ -8,6 +8,10 @@ import { SidebarContent } from "./SidebarContent";
 interface MobileNavSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Abre a confirmação de logout (montada fora do Sheet, no MainLayout). */
+  onRequestLogout: () => void;
+  /** Abre o checkout/upgrade (montado fora do Sheet, no MainLayout). */
+  onRequestUpgrade: () => void;
 }
 
 /**
@@ -16,7 +20,7 @@ interface MobileNavSheetProps {
  * - Largura confortável (85vw, até 320px) deixando à direita o fundo escuro clicável para fechar.
  * - Botão X visível no topo; arrastar para a esquerda continua fechando (SheetContent).
  */
-export function MobileNavSheet({ open, onOpenChange }: MobileNavSheetProps) {
+export function MobileNavSheet({ open, onOpenChange, onRequestLogout, onRequestUpgrade }: MobileNavSheetProps) {
   const { pathname } = useLocation();
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
@@ -42,12 +46,19 @@ export function MobileNavSheet({ open, onOpenChange }: MobileNavSheetProps) {
         closeClassName="z-10 right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] h-10 w-10 bg-sidebar-accent text-sidebar-foreground opacity-100 shadow-sm"
         className="w-[85vw] max-w-[320px] p-0 pt-[env(safe-area-inset-top)] sm:w-[85vw] sm:max-w-[320px]"
         aria-describedby="sheet-menu-desc"
+        // Não focar automaticamente o primeiro elemento (badge do plano): evita o anel de foco ao abrir.
+        onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <SheetHeader className="sr-only">
           <SheetTitle>Menu de navegação</SheetTitle>
           <SheetDescription id="sheet-menu-desc">Navegação principal da aplicação NavalhIA</SheetDescription>
         </SheetHeader>
-        <SidebarContent onNavigate={() => onOpenChange(false)} className="h-full" />
+        <SidebarContent
+          onNavigate={() => onOpenChange(false)}
+          onRequestLogout={onRequestLogout}
+          onRequestUpgrade={onRequestUpgrade}
+          className="h-full"
+        />
       </SheetContent>
     </Sheet>
   );

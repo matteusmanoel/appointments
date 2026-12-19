@@ -74,11 +74,8 @@ export function ChangePasswordModal({ open }: ChangePasswordModalProps) {
       }}
     >
       <DialogContent
-        className={
-          forced
-            ? "sm:max-w-md [&>button]:hidden"
-            : "sm:max-w-md"
-        }
+        hideClose={forced}
+        className="sm:max-w-md"
         onPointerDownOutside={(e) => {
           if (forced) e.preventDefault();
         }}

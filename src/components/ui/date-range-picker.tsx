@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -66,6 +67,16 @@ function formatRangeCompact(from: Date, to: Date | null, locale: Locale) {
   return `${format(from, "dd/MM/yyyy", { locale })} - ${format(to, "dd/MM/yyyy", { locale })}`;
 }
 
+function shortDay(d: Date, locale: Locale) {
+  return format(d, "d MMM", { locale }).replace(/\./g, "");
+}
+
+/** Formato curto para celular, ex.: `18 nov – 18 dez`. */
+function formatRangeShort(from: Date, to: Date | null, locale: Locale) {
+  if (!to || from.getTime() === to.getTime()) return shortDay(from, locale);
+  return `${shortDay(from, locale)} – ${shortDay(to, locale)}`;
+}
+
 function formatRangeVerbose(from: Date, to: Date | null, locale: Locale) {
   const fromStr = format(from, "EEEE, d 'de' MMMM", { locale });
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -88,8 +99,7 @@ export function DateRangePicker({
   const isMobile = useIsMobile();
 
   const useVerboseTrigger = React.useMemo(() => {
-    if (mobileVariant === "auto")
-      return !isMobile || triggerVariant === "verbose";
+    if (mobileVariant === "auto") return !isMobile && triggerVariant === "verbose";
     if (mobileVariant === "verbose") return true;
     return triggerVariant === "verbose";
   }, [isMobile, mobileVariant, triggerVariant]);
@@ -98,10 +108,11 @@ export function DateRangePicker({
     if (!value?.from) return "Período";
     const from = value.from;
     const to = value.to ?? null;
+    if (isMobile && mobileVariant !== "verbose") return formatRangeShort(from, to, ptBR);
     return useVerboseTrigger
       ? formatRangeVerbose(from, to, ptBR)
       : formatRangeCompact(from, to, ptBR);
-  }, [value, useVerboseTrigger]);
+  }, [value, useVerboseTrigger, isMobile, mobileVariant]);
 
   const handleSelect = React.useCallback(
     (range: { from?: Date; to?: Date } | undefined) => {
@@ -121,63 +132,92 @@ export function DateRangePicker({
     onChange(null);
   }, [onChange]);
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          className={cn(
-            "h-10 px-3 gap-2 justify-start",
-            !value?.from && "text-muted-foreground",
-            className,
-          )}
-        >
-          <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-          <span className="truncate max-w-full">{displayValue}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-3" align="center">
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <div className="grid grid-cols-4 flex-1 gap-1">
-              {PRESETS.map((preset) => (
-                <Button
-                  key={preset.label}
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs h-8 px-2"
-                  onClick={() => {
-                    onChange(preset.getValue());
-                    setOpen(false);
-                  }}
-                >
-                  {preset.label}
-                </Button>
-              ))}
-            </div>
+  const trigger = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled}
+      onClick={isMobile ? () => setOpen(true) : undefined}
+      className={cn(
+        "h-10 px-3 gap-2 justify-start",
+        !value?.from && "text-muted-foreground",
+        className,
+      )}
+    >
+      <CalendarIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <span className={cn(isMobile ? "whitespace-nowrap" : "truncate max-w-full")}>{displayValue}</span>
+    </Button>
+  );
+
+  const body = (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <div className="grid flex-1 grid-cols-2 gap-1 sm:grid-cols-4">
+          {PRESETS.map((preset) => (
             <Button
+              key={preset.label}
               type="button"
               variant="ghost"
-              size="icon"
-              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={handleClear}
-              aria-label="Limpar período"
+              size="sm"
+              className="h-10 px-2 text-xs sm:h-8"
+              onClick={() => {
+                onChange(preset.getValue());
+                setOpen(false);
+              }}
             >
-              <X className="h-4 w-4" />
+              {preset.label}
             </Button>
-          </div>
-          <Calendar
-            mode="range"
-            numberOfMonths={2}
-            selected={value ?? undefined}
-            onSelect={(range) => handleSelect(range ?? undefined)}
-            initialFocus
-          />
+          ))}
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground sm:h-8 sm:w-8"
+          onClick={handleClear}
+          aria-label="Limpar período"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+      <Calendar
+        mode="range"
+        numberOfMonths={isMobile ? 1 : 2}
+        selected={value ?? undefined}
+        onSelect={(range) => handleSelect(range ?? undefined)}
+        initialFocus
+        className={cn(isMobile && "mx-auto")}
+      />
+    </div>
+  );
+
+  // No celular, painel inferior: nunca vaza acima da tela, nem dentro de outro Sheet/filtro.
+  if (isMobile) {
+    return (
+      <>
+        {trigger}
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent side="bottom" className="p-3 pt-10">
+            <SheetTitle className="sr-only">Escolher período</SheetTitle>
+            <SheetDescription className="sr-only">Selecione o período ou use um atalho.</SheetDescription>
+            {body}
+          </SheetContent>
+        </Sheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        className="w-auto max-h-[80dvh] max-w-[calc(100vw-1rem)] overflow-y-auto p-3"
+        align="center"
+        collisionPadding={8}
+        avoidCollisions
+      >
+        {body}
       </PopoverContent>
     </Popover>
   );

@@ -169,7 +169,7 @@ export default function Login() {
 
 
       <Dialog open={!!resetToken} onOpenChange={(o) => { if (!o) navigate("/login", { replace: true }); }}>
-        <DialogContent className="gap-0 overflow-hidden rounded-2xl border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] sm:max-w-md [&>button]:top-5 [&>button]:flex [&>button]:h-8 [&>button]:w-8 [&>button]:items-center [&>button]:justify-center [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100">
+        <DialogContent className="gap-0 overflow-hidden rounded-2xl border-white/10 bg-[#0e0e0e] p-0 text-white shadow-[0_0_80px_hsl(239_84%_62%/0.22)] sm:max-w-md [&>button]:top-3 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/10 [&>button]:hover:opacity-100">
           <form onSubmit={handleResetSubmit} className="px-6 pb-6 pt-6">
             <img src="/navalhia-logo-header.png" alt="" className="mb-5 h-8 w-auto object-contain" aria-hidden />
             <DialogHeader className="mb-5 space-y-2 text-left">

@@ -402,6 +402,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
       <DialogContent
         data-checkout-shell
         keyboardMode="fill"
+        hideClose
         className={
           view === "embedded"
             ? "left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-white/10 bg-[#0e0e0e] p-0 text-white sm:max-w-none sm:p-0 sm:rounded-none md:left-1/2 md:top-1/2 md:h-[min(920px,94dvh)] md:max-h-[94dvh] md:w-full md:max-w-4xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl [&>button:not([data-checkout-close])]:hidden"
@@ -415,7 +416,7 @@ export function CheckoutModal({ open, onOpenChange, initialPlan = "pro", account
         <DialogClose
           data-checkout-close
           aria-label="Fechar"
-          className="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-50 md:right-3 md:top-3"
+          className="absolute right-3 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-[#0e0e0e]/80 text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-50 md:right-5 md:top-4"
         >
           <X className="h-5 w-5" aria-hidden />
         </DialogClose>
