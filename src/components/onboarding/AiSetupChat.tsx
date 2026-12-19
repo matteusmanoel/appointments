@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, Check, Send, Sparkles } from "lucide-react";
-import { onboardingApi, type OnboardingDraft, type OnboardingStage } from "@/lib/api";
+import { onboardingApi, type OnboardingChatMessage, type OnboardingDraft, type OnboardingStage } from "@/lib/api";
+import { useVisualViewport } from "@/hooks/use-visual-viewport";
 
 type Msg = { id: number; role: "assistant" | "user"; text: string };
 
 const EMPTY: OnboardingDraft = { barbers: [], services: [] };
+/** Quantas mensagens recentes vão junto para o backend dar contexto ao modelo. */
+const HISTORY_LIMIT = 12;
+const HISTORY_CONTENT_MAX = 1000;
+
+function buildHistory(messages: Msg[]): OnboardingChatMessage[] {
+  return messages.slice(-HISTORY_LIMIT).map((m) => ({ role: m.role, content: m.text.slice(0, HISTORY_CONTENT_MAX) }));
+}
+
 const OFFLINE = "Não consegui falar com o servidor agora. Tente de novo em instantes.";
 
 function Chip({ done, label }: { done: boolean; label: string }) {
@@ -31,7 +40,11 @@ export function AiSetupChat(props: { onDone: () => void; onClose: () => void }) 
   const [saving, setSaving] = useState(false);
   const idRef = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+  const messagesRef = useRef<Msg[]>([]);
+  messagesRef.current = messages;
+  const vv = useVisualViewport();
 
   const push = useCallback((role: Msg["role"], text: string) => {
     setMessages((m) => [...m, { id: ++idRef.current, role, text }]);
@@ -52,11 +65,11 @@ export function AiSetupChat(props: { onDone: () => void; onClose: () => void }) 
   );
 
   const send = useCallback(
-    async (text: string, current: { draft: OnboardingDraft; stage: OnboardingStage }) => {
+    async (text: string, current: { draft: OnboardingDraft; stage: OnboardingStage }, history: OnboardingChatMessage[] = []) => {
       setBusy(true);
       setQuick([]);
       try {
-        const r = await onboardingApi.aiChat({ message: text, draft: current.draft, stage: current.stage });
+        const r = await onboardingApi.aiChat({ message: text, draft: current.draft, stage: current.stage, history });
         setDraft(r.draft);
         setStage(r.stage);
         push("assistant", r.reply);
@@ -77,17 +90,42 @@ export function AiSetupChat(props: { onDone: () => void; onClose: () => void }) 
     void send("", { draft: EMPTY, stage: "whatsapp" });
   }, [send]);
 
-  useEffect(() => {
+  // Rola até a última mensagem: nova mensagem, resposta chegando, chips e quando o teclado abre/fecha.
+  const scrollToEnd = useCallback(() => {
+    const el = listRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, busy, quick]);
+  }, []);
+
+  useEffect(() => {
+    scrollToEnd();
+    // O teclado do iOS anima por ~250ms; garante o fim depois do resize.
+    const t = window.setTimeout(scrollToEnd, 300);
+    return () => window.clearTimeout(t);
+  }, [messages, busy, quick, stage, saving, vv.height, vv.offsetTop, scrollToEnd]);
 
   const submit = (text: string) => {
     const t = text.trim();
     if (!t || busy || saving) return;
     setInput("");
     push("user", t);
-    void send(t, { draft, stage });
+    // Histórico = conversa antes desta mensagem (a mensagem atual vai em `message`).
+    void send(t, { draft, stage }, buildHistory(messagesRef.current));
   };
+
+  // Ocupa exatamente a área visível acima do teclado (iOS Safari desloca o viewport visual ao focar).
+  // Sem suporte a visualViewport, fica h-[100dvh].
+  const viewportStyle: CSSProperties | undefined =
+    vv.height != null
+      ? {
+          height: `${vv.height}px`,
+          maxHeight: `${vv.height}px`,
+          transform: vv.offsetTop ? `translateY(${vv.offsetTop}px)` : undefined,
+        }
+      : undefined;
 
   const filled = {
     whatsapp: !!draft.whatsapp,
@@ -97,8 +135,13 @@ export function AiSetupChat(props: { onDone: () => void; onClose: () => void }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background">
-      <header className="flex items-center gap-2 border-b px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <div
+      className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] min-h-0 flex-col overflow-hidden overscroll-none bg-background"
+      style={viewportStyle}
+      data-keyboard-open={vv.keyboardOpen ? "true" : undefined}
+      data-testid="ai-setup-chat"
+    >
+      <header className="flex shrink-0 items-center gap-2 border-b px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <button
           type="button"
           aria-label="Voltar ao formulário"
@@ -111,14 +154,19 @@ export function AiSetupChat(props: { onDone: () => void; onClose: () => void }) 
         <h2 className="text-base font-semibold">Assistente NavalhIA</h2>
       </header>
 
-      <section aria-label="Resumo" className="flex flex-wrap gap-2 border-b bg-muted/30 px-4 py-2">
+      <section aria-label="Resumo" className="flex shrink-0 flex-wrap gap-2 border-b bg-muted/30 px-4 py-2">
         <Chip done={filled.whatsapp} label="WhatsApp" />
         <Chip done={filled.barbers > 0} label={`Barbeiros ${filled.barbers}`} />
         <Chip done={filled.services > 0} label={`Serviços ${filled.services}`} />
         <Chip done={filled.hours} label="Horário" />
       </section>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [-webkit-overflow-scrolling:touch]"
+        aria-live="polite"
+        data-testid="ai-setup-messages"
+      >
         {messages.map((m) => (
           <div
             key={m.id}
@@ -151,7 +199,11 @@ export function AiSetupChat(props: { onDone: () => void; onClose: () => void }) 
         <div ref={endRef} />
       </div>
 
-      <footer className="border-t bg-background px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <footer
+        className={`shrink-0 border-t bg-background px-4 pt-2 ${
+          vv.keyboardOpen ? "pb-2" : "pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        }`}
+      >
         {stage === "review" && !busy && (
           <button
             type="button"
