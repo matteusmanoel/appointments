@@ -12,6 +12,7 @@ import {
 import { updateClientMemoryFromAppointmentEvent } from "../ai/memory/client-memory.js";
 import { requireTenantRefs, uuidParam } from "../lib/tenant-refs.js";
 import { recordAgendaChangeFromAppointment } from "../agenda/record-agenda-change.js";
+import { assertBarbershopOpenForSlot } from "../lib/business-hours-guard.js";
 
 const statusEnum = z.enum(["pending", "confirmed", "completed", "cancelled", "no_show"]);
 const createBody = z.object({
@@ -220,6 +221,16 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
   }
   const commissionAmount = totalPrice * (barberPct / 100);
   const timeNorm = scheduled_time.replace(/^(\d{2}):(\d{2})(:\d{2})?$/, "$1:$2");
+  // Dia fechado (business_hours / feriado) ou fora do expediente: recusa com mensagem clara.
+  const hoursCheck = await assertBarbershopOpenForSlot(barbershopId, {
+    date: scheduled_date,
+    time: timeNorm,
+    durationMinutes: totalDuration,
+  });
+  if (!hoursCheck.ok) {
+    res.status(400).json({ error: hoursCheck.message, code: hoursCheck.code });
+    return;
+  }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -488,6 +499,28 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
           /^(\d{2}):(\d{2})(:\d{2})?$/,
           "$1:$2"
         );
+        // Só revalida funcionamento quando o horário realmente muda (data/hora/duração) ou um cancelado é
+        // reativado. O formulário de edição reenvia data/hora mesmo sem alterar; assim editar observações,
+        // status ou preço de um agendamento antigo continua funcionando.
+        const prevDate = String(row.scheduled_date_text);
+        const prevTime = String(row.scheduled_time).slice(0, 5);
+        const slotChanged =
+          targetDate !== prevDate ||
+          effTime !== prevTime ||
+          (pendingServices !== null && pendingServices.totalDuration !== Number(row.duration_minutes));
+        if (slotChanged || reactivates) {
+          const hoursCheck = await assertBarbershopOpenForSlot(
+            barbershopId,
+            { date: targetDate, time: effTime, durationMinutes: effDuration },
+            tx
+          );
+          if (!hoursCheck.ok) {
+            await tx.query("ROLLBACK");
+            committed = true;
+            res.status(400).json({ error: hoursCheck.message, code: hoursCheck.code });
+            return;
+          }
+        }
         const conflict = await checkSlotConflict(
           barbershopId,
           row.barber_id,
