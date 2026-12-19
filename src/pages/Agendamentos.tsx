@@ -132,6 +132,7 @@ import {
 import { DayTimeline, DayTimelineSkeleton } from "@/components/appointments/DayTimeline";
 import { formatTimelineDayLabel, WeekDayStrip } from "@/components/appointments/WeekDayStrip";
 import { formatBRL, formatPhone } from "@/lib/format";
+import { closedDayMessage, getClosedDayInfo, parseDateParam } from "@/lib/closed-day";
 
 const TIME_SLOTS = [
   "08:00",
@@ -454,6 +455,27 @@ export default function Agendamentos() {
   useMobilePageTitle("Agendamentos");
 
   const dateStr = format(selectedDate, "yyyy-MM-dd");
+
+  /** Reage a ?date=YYYY-MM-DD (ex.: redirecionamento após criar agendamento), inclusive já montado. */
+  useEffect(() => {
+    const d = parseDateParam(gradeDateParam);
+    if (!d) return;
+    const str = format(d, "yyyy-MM-dd");
+    setSelectedDate((cur) => (format(cur, "yyyy-MM-dd") === str ? cur : d));
+    if (!viewParam) {
+      setViewMode("grade");
+      setGradeViewMode("day");
+    }
+  }, [gradeDateParam, viewParam]);
+
+  /** Vai para o dia informado na visão de cronograma. */
+  const goToDate = (value: string | null | undefined) => {
+    const d = parseDateParam(value ? String(value).slice(0, 10) : null);
+    if (!d) return;
+    setSelectedDate(d);
+    setViewMode("grade");
+    setGradeViewMode("day");
+  };
   const listFromStr = listRange?.from
     ? format(listRange.from, "yyyy-MM-dd")
     : undefined;
@@ -775,8 +797,10 @@ export default function Agendamentos() {
 
   const closureForDate = (d: Date) => {
     const str = format(d, "yyyy-MM-dd");
-    return closuresList.find((c) => c.closure_date === str) ?? null;
+    return closuresList.find((c) => String(c.closure_date).slice(0, 10) === str) ?? null;
   };
+  const hasBusinessHours = !!barbershop?.business_hours && typeof barbershop.business_hours === "object";
+  const selectedDayClosed = getClosedDayInfo(selectedDate, barbershop?.business_hours, closuresList);
 
   const timeSlots = (() => {
     const c = closureForDate(selectedDate);
@@ -795,7 +819,8 @@ export default function Agendamentos() {
         : undefined,
     );
   })();
-  const slotsToShow = timeSlots.length > 0 ? timeSlots : TIME_SLOTS;
+  // Só usa a grade padrão quando os horários de funcionamento não estão configurados.
+  const slotsToShow = selectedDayClosed.closed ? [] : timeSlots.length > 0 || hasBusinessHours ? timeSlots : TIME_SLOTS;
 
   const dayUnavailability: UnavailabilityInterval[] = (() => {
     const closure = closureForDate(selectedDate);
@@ -896,11 +921,12 @@ export default function Agendamentos() {
       }
       return created;
     },
-    onSuccess: () => {
+    onSuccess: (created, body) => {
       invalidateAppointmentRelatedQueries();
       setFormOpen(false);
       setSlotForCreate(null);
       setPriceManuallyEdited(false);
+      goToDate(created?.scheduled_date ?? body.scheduled_date);
     },
   });
 
@@ -1005,12 +1031,22 @@ export default function Agendamentos() {
   const gradeBarbers = barbers;
   const gradeMonthAppointments = monthAppointments;
 
+  // Agendamento já existente que continua no mesmo dia não é bloqueado: o fechamento pode ter sido
+  // cadastrado depois, e o dono ainda precisa conseguir editar/cancelar esse horário.
+  const keepsOriginalDate =
+    !!editingAppointment && String(editingAppointment.scheduled_date).slice(0, 10) === editDateStr;
+  const editDayClosed = (() => {
+    if (keepsOriginalDate) return { closed: false, reason: undefined };
+    const d = parseDateParam(editDateStr);
+    return d ? getClosedDayInfo(d, barbershop?.business_hours, closuresList) : { closed: false, reason: undefined };
+  })();
+
   const editSlotsToShow = (() => {
     if (!editDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(editDateStr))
-      return TIME_SLOTS;
+      return hasBusinessHours ? [] : TIME_SLOTS;
     const d = new Date(editDateStr + "T12:00:00");
+    if (editDayClosed.closed) return [];
     const c = closureForDate(d);
-    if (c?.status === "closed") return [];
     const options =
       c?.status === "open_partial"
         ? {
@@ -1022,8 +1058,15 @@ export default function Agendamentos() {
           }
         : undefined;
     const slots = getTimeSlotsForDay(barbershop?.business_hours, d, options);
-    return slots.length > 0 ? slots : TIME_SLOTS;
+    return slots.length > 0 || hasBusinessHours ? slots : TIME_SLOTS;
   })();
+
+  // Dia fechado: limpa qualquer horário já selecionado (não se mexe em agendamento só em modo visualização).
+  useEffect(() => {
+    if (!editDayClosed.closed || !watchedTime) return;
+    if (editingAppointment && appointmentModalMode !== "edit") return;
+    form.setValue("scheduled_time", "", { shouldDirty: true });
+  }, [editDayClosed.closed, watchedTime, editingAppointment, appointmentModalMode, form]);
 
   const isEditTimeAvailable = (time: string) => {
     if (!editBarberId) return !editingAppointment;
@@ -1114,7 +1157,7 @@ export default function Agendamentos() {
       service_id: "",
       service_ids: [],
       scheduled_date: dateStr,
-      scheduled_time: slotsToShow[0] ?? "09:00",
+      scheduled_time: slotsToShow[0] ?? "",
       notes: "",
       status: "pending",
       price: 0,
@@ -1199,6 +1242,16 @@ export default function Agendamentos() {
   }, [location.state, location.pathname, form, navigate]);
 
   const onSubmit = async (values: AppointmentFormValues) => {
+    const submitDate = parseDateParam(values.scheduled_date);
+    const sameDateAsBefore =
+      !!editingAppointment && String(editingAppointment.scheduled_date).slice(0, 10) === values.scheduled_date;
+    if (submitDate && !sameDateAsBefore) {
+      const closedInfo = getClosedDayInfo(submitDate, barbershop?.business_hours, closuresList);
+      if (closedInfo.closed) {
+        toastError(closedDayMessage(closedInfo), undefined, "Escolha outra data para salvar o agendamento.");
+        return;
+      }
+    }
     try {
       if (
         !editingAppointment &&
@@ -1243,6 +1296,7 @@ export default function Agendamentos() {
           }
           await appointmentsApi.cancel(editingAppointment.id);
           invalidateAppointmentRelatedQueries();
+          goToDate(created?.scheduled_date ?? values.scheduled_date);
           toastSuccess("Agendamento movido para outro barbeiro.");
           setFormOpen(false);
           setEditingAppointment(null);
@@ -1429,7 +1483,7 @@ export default function Agendamentos() {
   }, []);
   const createDateObj =
     editDateStr && /^\d{4}-\d{2}-\d{2}$/.test(editDateStr) ? new Date(editDateStr + "T12:00:00") : null;
-  const createDateClosed = createDateObj ? closureForDate(createDateObj)?.status === "closed" : false;
+  const createDateClosed = editDayClosed.closed;
   const createClient = clients.find((c) => c.id === createClientId);
   const createBarber = barbers.find((b) => b.id === editBarberId);
 
@@ -1581,8 +1635,8 @@ export default function Agendamentos() {
       validate: () => {
         const values = form.getValues();
         if (!values.scheduled_date) return "Escolha o dia.";
+        if (createDateClosed) return `${closedDayMessage(editDayClosed)}. Escolha outra data.`;
         if (isEditingAppointment) return values.scheduled_time ? null : "Escolha o horário.";
-        if (createDateClosed) return "A barbearia está fechada nesse dia. Escolha outra data.";
         if (!values.scheduled_time) return "Escolha o horário.";
         if (!editSlotsToShow.includes(values.scheduled_time.slice(0, 5)))
           return "Escolha um dos horários disponíveis.";
@@ -1627,8 +1681,8 @@ export default function Agendamentos() {
           <div>
             <p className="mb-2 text-sm font-medium">Horário</p>
             {createDateClosed || editSlotsToShow.length === 0 ? (
-              <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-                A barbearia está fechada nesse dia.
+              <p role="alert" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                {createDateClosed ? closedDayMessage(editDayClosed) : "Sem horários disponíveis neste dia."}
               </p>
             ) : (
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
@@ -2105,8 +2159,12 @@ export default function Agendamentos() {
                         icon={
                           <CalendarX className="h-12 w-12" strokeWidth={1.5} />
                         }
-                        title="Fechada neste dia"
-                        description="Não há horários disponíveis para agendamento."
+                        title="Barbearia fechada neste dia"
+                        description={
+                          selectedDayClosed.reason
+                            ? `Motivo: ${selectedDayClosed.reason}`
+                            : "Não há horários disponíveis para agendamento."
+                        }
                       />
                     </div>
                   )}
@@ -2614,7 +2672,7 @@ export default function Agendamentos() {
               </Button>
               <Button
                 onClick={form.handleSubmit(onSubmit)}
-                disabled={updateMutation.isPending || createMutation.isPending}
+                disabled={updateMutation.isPending || createMutation.isPending || editDayClosed.closed}
               >
                 Salvar alterações
               </Button>
@@ -2982,7 +3040,15 @@ export default function Agendamentos() {
                   />
                 </div>
 
-                {editingAppointment && (
+                {editingAppointment && editDayClosed.closed && (
+                  <p
+                    role="alert"
+                    className="md:col-span-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                  >
+                    {closedDayMessage(editDayClosed)}. Escolha outra data para salvar.
+                  </p>
+                )}
+                {editingAppointment && !editDayClosed.closed && (
                   <div className="md:col-span-2">
                     <FormField
                       control={form.control}

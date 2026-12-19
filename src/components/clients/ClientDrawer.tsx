@@ -27,7 +27,8 @@ import {
   Scissors,
 } from "lucide-react";
 import { ApiError, clientsApi, whatsappApi, type Client, type ClientMemory } from "@/lib/api";
-import { Input } from "@/components/ui/input";
+import { ConfirmNameSheet } from "./ConfirmNameSheet";
+import { getValidWhatsappName } from "./whatsapp-name";
 import { cn } from "@/lib/utils";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
 import { formatBRL, formatPhone } from "@/lib/format";
@@ -311,8 +312,10 @@ function ClientIdentity({ client }: { client: Client }) {
     setConfirmed(client.name_confirmed !== false);
   }, [client.id, client.photo_url, client.name_confirmed]);
 
+  const whatsappName = getValidWhatsappName(client.whatsapp_contact_name);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const displayName =
-    !confirmed && client.whatsapp_contact_name ? client.whatsapp_contact_name : client.name;
+    !confirmed && whatsappName ? whatsappName : client.name;
 
   const syncPhoto = useMutation({
     mutationFn: () => whatsappApi.syncContactPhoto(client.phone),
@@ -328,25 +331,6 @@ function ClientIdentity({ client }: { client: Client }) {
           : "Não foi possível buscar a foto do WhatsApp.";
       toastError(msg);
     },
-  });
-
-  const savePhoto = useMutation({
-    mutationFn: () => clientsApi.update(client.id, { photo_url: photoUrl.trim() || null }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["clients"] });
-      toastSuccess("Foto salva.");
-    },
-    onError: () => toastError("Erro ao salvar a foto."),
-  });
-
-  const confirmName = useMutation({
-    mutationFn: () => clientsApi.update(client.id, { name_confirmed: true }),
-    onSuccess: () => {
-      setConfirmed(true);
-      queryClient.invalidateQueries({ queryKey: ["clients"] });
-      toastSuccess("Nome confirmado.");
-    },
-    onError: () => toastError("Erro ao confirmar o nome."),
   });
 
   return (
@@ -368,9 +352,9 @@ function ClientIdentity({ client }: { client: Client }) {
             <Phone className="w-3 h-3" />
             {formatPhone(client.phone)}
           </p>
-          {!confirmed && client.whatsapp_contact_name && (
+          {!confirmed && whatsappName && (
             <p className="text-xs text-muted-foreground mt-1">
-              Nome no WhatsApp: {client.whatsapp_contact_name}
+              Nome no WhatsApp: {whatsappName}
             </p>
           )}
         </div>
@@ -387,32 +371,19 @@ function ClientIdentity({ client }: { client: Client }) {
             <Button
               variant="outline"
               size="sm"
-              disabled={confirmName.isPending}
-              onClick={() => confirmName.mutate()}
+              onClick={() => setConfirmOpen(true)}
             >
               Confirmar nome
             </Button>
           )}
         </div>
-        <div className="space-y-2">
-          <Input
-            value={photoUrl}
-            onChange={(e) => setPhotoUrl(e.target.value)}
-            placeholder="URL da foto"
-            aria-label="URL da foto"
-            className="h-9 w-full text-xs"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full sm:w-auto"
-            disabled={savePhoto.isPending}
-            onClick={() => savePhoto.mutate()}
-          >
-            Salvar
-          </Button>
-        </div>
       </div>
+      <ConfirmNameSheet
+        client={client}
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        onConfirmed={() => setConfirmed(true)}
+      />
     </div>
   );
 }

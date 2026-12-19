@@ -8,8 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { publicApi } from "@/lib/api";
-import { getTimeSlotsForDay, isPastDay, isSlotBookable, isSlotConflictError, type BarberSchedule } from "@/lib/slots";
+import { getTimeSlotsForDay, isPastDay, isSlotBookable, type BarberSchedule } from "@/lib/slots";
 import { formatPhoneAsTyped } from "@/lib/input-masks";
+import {
+  bookingErrorMessage,
+  isSlotUnavailableError,
+  slotUnavailableNotice,
+  validatePublicPhone,
+} from "@/lib/public-booking-errors";
 import { cn } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -58,6 +64,42 @@ function formatBookingDay(date: Date) {
 
 const GENERIC_WHATSAPP_TEXT = "Olá, gostaria de agendar um horario?";
 const GENERIC_WHATSAPP_TEXT_CONFIRMATION = "Olá, gostaria de confirmar meu agendamento.";
+type Confirmation = {
+  shopName: string;
+  shopPhone: string | null;
+  services: { name: string; price: number }[];
+  barberName: string;
+  date: Date;
+  time: string;
+  clientName: string;
+  clientPhone: string;
+};
+
+const brl = (value: number) => value.toFixed(2).replace(".", ",");
+
+function buildConfirmationText(c: Confirmation): string {
+  const servicesLines =
+    c.services.length > 0
+      ? c.services.map((s) => `• ${s.name} — R$ ${brl(s.price)}`)
+      : ["• (nenhum serviço selecionado)"];
+  const total = c.services.reduce((sum, s) => sum + s.price, 0);
+  return [
+    `Olá! Gostaria de confirmar meu agendamento na ${c.shopName}.`,
+    "",
+    "*Serviços:*",
+    ...servicesLines,
+    "",
+    `*Data:* ${format(c.date, "dd/MM/yyyy", { locale: ptBR })} (${format(c.date, "EEEE", { locale: ptBR })})`,
+    `*Horário:* ${c.time || "—"}`,
+    `*Barbeiro:* ${c.barberName || "Não tenho preferência"}`,
+    "",
+    `*Cliente:* ${c.clientName || "—"}`,
+    `*Telefone:* ${c.clientPhone.trim() ? formatPhoneAsTyped(c.clientPhone) : "—"}`,
+    "",
+    `*Total:* R$ ${brl(total)}`,
+  ].join("\n");
+}
+
 const ACTION_CARD =
   "flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-left text-base font-medium text-white transition-colors hover:bg-white/10";
 
@@ -109,8 +151,9 @@ export default function PublicBooking() {
   const [cancelled, setCancelled] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [intent, setIntent] = useState<"create" | "reschedule">("create");
-  const [conflictNotice, setConflictNotice] = useState(false);
+  const [conflictNotice, setConflictNotice] = useState<string | null>(null);
   const [publicToken, setPublicToken] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [fieldError, setFieldError] = useState("");
   const queryClient = useQueryClient();
   const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
@@ -145,11 +188,29 @@ export default function PublicBooking() {
   });
 
   const onSlotConflict = (err: unknown) => {
-    if (!isSlotConflictError(err)) return;
+    if (!isSlotUnavailableError(err)) return;
     setSelectedTime("");
-    setConflictNotice(true);
+    setConflictNotice(slotUnavailableNotice(err));
     setStep(3);
     void queryClient.invalidateQueries({ queryKey: ["public", "availability", slug] });
+  };
+
+  // Foto do agendamento no instante do envio: a tela de confirmação lê só daqui,
+  // então refetch, troca de estado ou erro de rede depois do sucesso não a esvaziam.
+  const makeConfirmation = (barberIdUsed: string): Confirmation => {
+    const chosen = serviceIds
+      .map((id) => services.find((x) => x.id === id))
+      .filter(Boolean) as typeof services;
+    return {
+      shopName: barbershop?.name ?? "",
+      shopPhone: barbershop?.phone ?? null,
+      services: chosen.map((s) => ({ name: s.name, price: Number(s.price) })),
+      barberName: barbers.find((b) => b.id === barberIdUsed)?.name ?? "",
+      date: selectedDate,
+      time: selectedTime,
+      clientName: clientName.trim(),
+      clientPhone,
+    };
   };
 
   const createMutation = useMutation({
@@ -162,18 +223,22 @@ export default function PublicBooking() {
       if (!barberToUse) {
         throw Object.assign(new Error("Esse horário não está mais disponível."), { status: 409 });
       }
-      await publicApi
-        .createAppointment(slug!, {
-          service_ids: serviceIds,
-          barber_id: barberToUse,
-          scheduled_date: dateStr,
-          scheduled_time: selectedTime,
-          client_name: clientName,
-          client_phone: clientPhone,
-        })
-        .then((created) => setPublicToken(created?.public_token ?? null));
+      const snapshot = makeConfirmation(barberToUse);
+      const created = await publicApi.createAppointment(slug!, {
+        service_ids: serviceIds,
+        barber_id: barberToUse,
+        scheduled_date: dateStr,
+        scheduled_time: selectedTime,
+        client_name: clientName,
+        client_phone: clientPhone,
+      });
+      return { snapshot, token: created?.public_token ?? null };
     },
-    onSuccess: () => setSuccess(true),
+    onSuccess: ({ snapshot, token }) => {
+      setPublicToken(token);
+      setConfirmation(snapshot);
+      setSuccess(true);
+    },
     onError: onSlotConflict,
   });
 
@@ -188,14 +253,19 @@ export default function PublicBooking() {
       if (!barberToUse) {
         throw Object.assign(new Error("Esse horário não está mais disponível."), { status: 409 });
       }
+      const snapshot = makeConfirmation(barberToUse);
       // O endpoint público só grava data, hora e barbeiro.
       await publicApi.rescheduleAppointmentByToken(publicToken, {
         scheduled_date: dateStr,
         scheduled_time: selectedTime,
         barber_id: barberToUse,
       });
+      return { snapshot };
     },
-    onSuccess: () => setSuccess(true),
+    onSuccess: ({ snapshot }) => {
+      setConfirmation(snapshot);
+      setSuccess(true);
+    },
     onError: onSlotConflict,
   });
 
@@ -216,12 +286,22 @@ export default function PublicBooking() {
       resetReschedule();
     }
   }, [step, resetCreate, resetReschedule]);
+  useEffect(() => {
+    if ((success || cancelled) && typeof window.scrollTo === "function") {
+      try {
+        window.scrollTo({ top: 0 });
+      } catch {
+        /* ambientes sem scroll (testes) */
+      }
+    }
+  }, [success, cancelled]);
+
   const actionError = createMutation.isError
     ? createMutation.error
     : rescheduleMutation.isError
       ? rescheduleMutation.error
       : null;
-  const showActionError = actionError != null && !isSlotConflictError(actionError);
+  const showActionError = actionError != null && !isSlotUnavailableError(actionError);
   const submitting = createMutation.isPending || rescheduleMutation.isPending;
 
   const timeSlots = getTimeSlotsForDay(barbershop?.business_hours, selectedDate);
@@ -304,27 +384,9 @@ export default function PublicBooking() {
     return b?.id ?? null;
   }
 
-  if (!slug) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <p className="text-muted-foreground">Link inválido.</p>
-      </div>
-    );
-  }
-  if (errorShop || (barbershop === undefined && !loadingShop)) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <p className="text-destructive">NavalhIA não encontrada.</p>
-      </div>
-    );
-  }
-  if (loadingShop || !barbershop) {
-    return <LoadingState fullPage />;
-  }
-
   const startReschedule = () => {
     setFieldError("");
-    setConflictNotice(false);
+    setConflictNotice(null);
     setSlideDir("prev");
     setIntent("reschedule");
     setSuccess(false);
@@ -333,7 +395,7 @@ export default function PublicBooking() {
 
   const resumeAfterCancel = () => {
     setFieldError("");
-    setConflictNotice(false);
+    setConflictNotice(null);
     setSlideDir("prev");
     setIntent("create");
     setCancelled(false);
@@ -344,39 +406,20 @@ export default function PublicBooking() {
   const selectedServices = serviceIds.map((id) => services.find((s) => s.id === id)).filter(Boolean) as typeof services;
   const selectedBarber = barbers.find((b) => b.id === barberId);
   const totalPrice = selectedServices.reduce((sum, s) => sum + Number(s.price), 0);
-  const buildConfirmationWhatsAppText = () => {
-    const servicesLines =
-      selectedServices.length > 0
-        ? selectedServices.map((s) => {
-            const price = Number(s.price).toFixed(2).replace(".", ",");
-            return `• ${s.name} — R$ ${price}`;
-          })
-        : ["• (nenhum serviço selecionado)"];
-    const total = totalPrice.toFixed(2).replace(".", ",");
-    const barber = selectedBarber?.name ?? "Não tenho preferência";
-    const dateLabel = format(selectedDate, "dd/MM/yyyy", { locale: ptBR });
-    const weekday = format(selectedDate, "EEEE", { locale: ptBR });
-    const phoneLabel = clientPhone.trim() ? formatPhoneAsTyped(clientPhone) : "—";
-    const nameLabel = clientName?.trim() ? clientName.trim() : "—";
+  const liveConfirmation = (): Confirmation => ({
+    shopName: barbershop?.name ?? "",
+    shopPhone: barbershop?.phone ?? null,
+    services: selectedServices.map((s) => ({ name: s.name, price: Number(s.price) })),
+    barberName: selectedBarber?.name ?? "",
+    date: selectedDate,
+    time: selectedTime,
+    clientName: clientName.trim(),
+    clientPhone,
+  });
+  const buildConfirmationWhatsAppText = () => buildConfirmationText(liveConfirmation());
 
-    return [
-      `Olá! Gostaria de confirmar meu agendamento na ${barbershop.name}.`,
-      "",
-      "*Serviços:*",
-      ...servicesLines,
-      "",
-      `*Data:* ${dateLabel} (${weekday})`,
-      `*Horário:* ${selectedTime || "—"}`,
-      `*Barbeiro:* ${barber}`,
-      "",
-      `*Cliente:* ${nameLabel}`,
-      `*Telefone:* ${phoneLabel}`,
-      "",
-      `*Total:* R$ ${total}`,
-    ].join("\n");
-  };
-  const whatsappConfirmUrl = getWhatsAppUrl(barbershop.phone, buildConfirmationWhatsAppText());
-  const whatsappCancelledUrl = getWhatsAppUrl(barbershop.phone, GENERIC_WHATSAPP_TEXT_CONFIRMATION);
+  const shownPhone = confirmation?.shopPhone ?? barbershop?.phone ?? null;
+  const whatsappCancelledUrl = getWhatsAppUrl(shownPhone, GENERIC_WHATSAPP_TEXT_CONFIRMATION);
 
   if (cancelled) {
     return (
@@ -392,7 +435,7 @@ export default function PublicBooking() {
               <CalendarClock className="h-5 w-5 shrink-0 text-primary" aria-hidden />
               Reagendar
             </button>
-            {barbershop.phone ? (
+            {shownPhone ? (
               <a href={whatsappCancelledUrl} target="_blank" rel="noopener noreferrer" className={ACTION_CARD}>
                 <MessageCircle className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                 WhatsApp
@@ -404,19 +447,48 @@ export default function PublicBooking() {
     );
   }
 
-  if (success) {
+  const shown = success ? confirmation : null;
+  const whatsappConfirmUrl = shown
+    ? getWhatsAppUrl(shown.shopPhone, buildConfirmationText(shown))
+    : "#";
+
+  if (success && shown) {
     return (
-      <div className="flex h-dvh touch-manipulation flex-col items-center justify-center bg-[#0e0e0e] px-4 text-center text-white">
+      <div className="flex min-h-dvh touch-manipulation flex-col items-center justify-center bg-[#0e0e0e] px-4 py-6 text-center text-white">
         <div className="w-full max-w-md">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-success/20">
             <Check className="h-8 w-8 text-success" />
           </div>
           <h2 className="font-display text-xl font-semibold">Agendamento solicitado!</h2>
-          <p className="mt-2 text-sm text-white/55">Você receberá uma confirmação em breve. Status: Pendente.</p>
-          <p className="mt-4 text-sm text-white">
-            {format(selectedDate, "EEEE, d 'de' MMMM", { locale: ptBR })} às {selectedTime}
-          </p>
-          <p className="mt-1 text-sm text-white/55">{barbershop.name}</p>
+          <p className="mt-2 text-sm text-white/55">Recebemos o seu pedido. Status: aguardando confirmação da barbearia.</p>
+          <dl className="mt-5 space-y-2 rounded-2xl border border-white/10 bg-white/5 p-4 text-left text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-white/55">Barbearia</dt>
+              <dd className="text-right font-medium">{shown.shopName}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-white/55">{shown.services.length > 1 ? "Serviços" : "Serviço"}</dt>
+              <dd className="text-right font-medium">
+                {shown.services.length > 0 ? shown.services.map((s) => s.name).join(", ") : "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-white/55">Barbeiro</dt>
+              <dd className="text-right font-medium">{shown.barberName || "Sem preferência"}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-white/55">Data</dt>
+              <dd className="text-right font-medium">{format(shown.date, "EEEE, d 'de' MMMM", { locale: ptBR })}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-white/55">Horário</dt>
+              <dd className="text-right font-medium">{shown.time}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-white/55">Cliente</dt>
+              <dd className="text-right font-medium">{shown.clientName || "—"}</dd>
+            </div>
+          </dl>
           <div className="mt-6 space-y-3 text-left">
             {publicToken ? (
               <>
@@ -430,7 +502,7 @@ export default function PublicBooking() {
                 </button>
               </>
             ) : null}
-            {barbershop.phone ? (
+            {shown.shopPhone ? (
               <a href={whatsappConfirmUrl} target="_blank" rel="noopener noreferrer" className={ACTION_CARD}>
                 <MessageCircle className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                 WhatsApp
@@ -477,6 +549,24 @@ export default function PublicBooking() {
     );
   }
 
+  if (!slug) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <p className="text-muted-foreground">Link inválido.</p>
+      </div>
+    );
+  }
+  if (errorShop || (barbershop === undefined && !loadingShop)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <p className="text-destructive">NavalhIA não encontrada.</p>
+      </div>
+    );
+  }
+  if (loadingShop || !barbershop) {
+    return <LoadingState fullPage />;
+  }
+
   const whatsappText = step >= 4 ? buildConfirmationWhatsAppText() : GENERIC_WHATSAPP_TEXT;
   const whatsappUrl = getWhatsAppUrl(barbershop.phone, whatsappText);
 
@@ -500,9 +590,8 @@ export default function PublicBooking() {
     if (step === 3 && (!selectedTime || timeSlots.length === 0)) return "Escolha um horário";
     if (step === 4 && !clientName.trim()) return "Nome é obrigatório";
     if (step === 5) {
-      const digits = clientPhone.replace(/\D/g, "");
-      if (!digits) return "Telefone é obrigatório";
-      if (digits.length < 10) return "Telefone deve ter pelo menos 10 dígitos";
+      const phoneError = validatePublicPhone(clientPhone);
+      if (phoneError) return phoneError;
     }
     return "";
   };
@@ -802,7 +891,7 @@ export default function PublicBooking() {
                       <p
                         role="alert"
                         className="mt-4 shrink-0 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
-                        Esse horário acabou de ser ocupado por outra pessoa. Escolha outro horário abaixo.
+                        {conflictNotice}
                       </p>
                     )}
                     {timeSlots.length === 0 ? (
@@ -835,7 +924,7 @@ export default function PublicBooking() {
                               aria-pressed={selected}
                               onClick={() => {
                                 setSelectedTime(t);
-                                setConflictNotice(false);
+                                setConflictNotice(null);
                                 setFieldError("");
                               }}
                               className={cn(
@@ -927,7 +1016,7 @@ export default function PublicBooking() {
               )}
               {showActionError && step === 5 && (
                 <p className="mt-3 shrink-0 text-center text-sm text-red-400" role="alert">
-                  {actionError instanceof Error ? actionError.message : "Erro ao agendar."}
+                  {bookingErrorMessage(actionError)}
                 </p>
               )}
             </div>

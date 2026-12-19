@@ -52,7 +52,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         onRequestUpgrade={requestUpgrade}
       />
       {/* Header mobile: full width no topo; em md fica oculto (sidebar fixa no lugar) */}
-      <header className="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center gap-4 border-b bg-background px-4 md:hidden">
+      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+var(--safe-top,0px))] w-full shrink-0 items-center gap-4 border-b bg-background px-4 pt-[var(--safe-top,0px)] md:hidden">
         <MobileNavSheet
           open={sheetOpen}
           onOpenChange={setSheetOpen}

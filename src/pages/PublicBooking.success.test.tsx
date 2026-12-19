@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,9 +15,14 @@ const createAppointment = vi.fn();
 const rescheduleAppointmentByToken = vi.fn();
 const cancelAppointmentByToken = vi.fn();
 let shopPhone: string | undefined = undefined;
+let shopFails = false;
+const scrollTo = vi.fn();
 vi.mock("@/lib/api", () => ({
   publicApi: {
-    getBarbershop: vi.fn(async () => ({ name: "Barbearia Teste", slug: "teste", phone: shopPhone })),
+    getBarbershop: vi.fn(async () => {
+      if (shopFails) throw new Error("falha de rede");
+      return { name: "Barbearia Teste", slug: "teste", phone: shopPhone };
+    }),
     getServices: vi.fn(async () => [{ id: "s1", name: "Corte", price: 40, duration_minutes: 30 }]),
     getBarbers: vi.fn(async () => [{ id: "b1", name: "João", schedule: null }]),
     getAvailability: vi.fn(async () => []),
@@ -29,8 +34,10 @@ vi.mock("@/lib/api", () => ({
 
 import PublicBooking from "./PublicBooking";
 
+let lastQc: QueryClient;
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  lastQc = qc;
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={["/b/teste"]}>
@@ -68,8 +75,14 @@ describe("PublicBooking: tela de sucesso do cliente", () => {
     rescheduleAppointmentByToken.mockResolvedValue({ id: "apt1" });
     cancelAppointmentByToken.mockResolvedValue({ ok: true, message: "Agendamento cancelado" });
     shopPhone = undefined;
+    shopFails = false;
+    scrollTo.mockReset();
+    vi.stubGlobal("scrollTo", scrollTo);
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("barbearia sem telefone: o cliente NÃO vê instrução de dono («Configurar WhatsApp»/«Configurações»)", async () => {
     renderPage();
@@ -144,5 +157,36 @@ describe("PublicBooking: tela de sucesso do cliente", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reagendar" }));
     expect(screen.queryByText("Agendamento cancelado")).toBeNull();
     expect(screen.getByRole("button", { name: /Corte/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("mostra barbearia, serviço, barbeiro, data, horário, cliente e status, e rola para o topo", async () => {
+    renderPage();
+    await bookUntilSuccess();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(screen.getByText("Barbearia Teste")).toBeInTheDocument();
+    expect(screen.getByText("Corte")).toBeInTheDocument();
+    expect(screen.getByText("João")).toBeInTheDocument();
+    expect(screen.getByText("Segunda-feira, 16 de novembro".toLowerCase().replace(/^./, (c) => c))).toBeInTheDocument();
+    expect(screen.getByText("10:00")).toBeInTheDocument();
+    expect(screen.getByText("Cliente Teste")).toBeInTheDocument();
+    expect(screen.getByText(/aguardando confirmação da barbearia/)).toBeInTheDocument();
+    expect(createAppointment).toHaveBeenCalledWith(
+      "teste",
+      expect.objectContaining({ barber_id: "b1", scheduled_time: "10:00", client_name: "Cliente Teste" }),
+    );
+  });
+
+  it("a confirmação sobrevive a refetch da disponibilidade e da barbearia (inclusive com erro)", async () => {
+    renderPage();
+    await bookUntilSuccess();
+    shopFails = true;
+    await act(async () => {
+      await lastQc.invalidateQueries({ queryKey: ["public"] });
+    });
+    expect(screen.getByText("Agendamento solicitado!")).toBeInTheDocument();
+    expect(screen.queryByText("NavalhIA não encontrada.")).toBeNull();
+    expect(screen.getByText("Barbearia Teste")).toBeInTheDocument();
+    expect(screen.getByText("10:00")).toBeInTheDocument();
+    expect(screen.getByText("Cliente Teste")).toBeInTheDocument();
   });
 });
