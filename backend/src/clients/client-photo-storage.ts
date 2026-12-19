@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { config } from "../config.js";
 import { assertSafeOutboundUrl } from "../integrations/uazapi/safe-url.js";
-import { getObjectWithType, isKnowledgeStorageConfigured, putObject } from "../lib/s3.js";
+import { deleteObject, getObjectWithType, isKnowledgeStorageConfigured, putObject } from "../lib/s3.js";
 
 /**
  * Fotos de perfil de clientes copiadas do WhatsApp.
@@ -123,4 +123,32 @@ export async function readStoredClientPhoto(
 ): Promise<{ body: Buffer; contentType: string | null } | null> {
   if (!isKnowledgeStorageConfigured()) return null;
   return getObjectWithType(clientPhotoKey(barbershopId, clientId));
+}
+
+/**
+ * Grava bytes de imagem já validados (upload manual de cliente ou barbeiro) no mesmo bucket/chave
+ * das fotos copiadas do WhatsApp e devolve a URL pública estável da nossa rota.
+ * Retorna null quando o S3 ou a origem pública não estão configurados.
+ */
+export async function storeUploadedPhoto(
+  barbershopId: string,
+  entityId: string,
+  body: Buffer,
+  contentType: string,
+): Promise<string | null> {
+  if (!isKnowledgeStorageConfigured()) return null;
+  const origin = publicApiOrigin();
+  if (!origin) return null;
+  await putObject(clientPhotoKey(barbershopId, entityId), body, contentType);
+  return `${origin}${storedClientPhotoPath(barbershopId, entityId)}?v=${Date.now().toString(36)}`;
+}
+
+/** Apaga do S3 a foto armazenada (melhor esforço; não lança). */
+export async function deleteStoredPhoto(barbershopId: string, entityId: string): Promise<void> {
+  if (!isKnowledgeStorageConfigured()) return;
+  try {
+    await deleteObject(clientPhotoKey(barbershopId, entityId));
+  } catch (e) {
+    console.warn("[client-photo] delete failed:", e instanceof Error ? e.message : e);
+  }
 }

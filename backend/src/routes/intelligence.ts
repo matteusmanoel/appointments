@@ -45,6 +45,7 @@ intelligenceRouter.get("/reactivation", async (req: Request, res: Response) => {
         phone: row.phone,
         reason: row.reason,
         detail: row.detail,
+        client_photo_url: row.photoUrl,
       })),
     );
   } catch (e) {
@@ -64,6 +65,7 @@ intelligenceRouter.get("/reactivation/queue", async (req: Request, res: Response
         phone: row.phone,
         reason: row.reason,
         run_after: row.runAfter,
+        client_photo_url: row.photoUrl,
       })),
     );
   } catch (e) {

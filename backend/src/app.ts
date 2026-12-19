@@ -30,6 +30,9 @@ const defaultJson = express.json({
   },
 });
 const uazapiText = express.text({ limit: "2mb", type: "*/*" });
+// Upload manual de foto (cliente/barbeiro) em base64: até 5 MB de imagem (~6,7 MB em base64).
+const photoUploadJson = express.json({ limit: "8mb" });
+const PHOTO_UPLOAD_PATH = /^\/api\/(clients|barbers)\/[0-9a-f-]{36}\/photo\/?$/i;
 
 // Uazapi webhook can send large payloads and sometimes with non-JSON content-type.
 // Parse it as text, then best-effort decode to JSON so `req.body` matches our handlers.
@@ -71,6 +74,9 @@ app.use((req, res, next) => {
       (req as { body?: unknown }).body = {};
       return next();
     });
+  }
+  if (req.method === "POST" && PHOTO_UPLOAD_PATH.test(req.path)) {
+    return photoUploadJson(req, res, next);
   }
   return defaultJson(req, res, next);
 });

@@ -7,6 +7,7 @@ import { requireTenantRefs, uuidParam } from "../lib/tenant-refs.js";
 import { brPhoneMatchKeys, phoneForStorage } from "../lib/phone-match.js";
 import { clientMemoryReturning, clientMemorySelect } from "../ai/memory/client-memory.js";
 import { syncClientPhotoIfMissing } from "../clients/sync-contact-photo.js";
+import { clearEntityPhoto, uploadEntityPhoto } from "../clients/barber-photo.js";
 
 const createBody = z.object({
   name: z.string().min(1),
@@ -25,7 +26,7 @@ export const clientsRouter = Router();
 
 clientsRouter.use(requireJwt);
 // RBAC: atendente opera (ler/criar/editar); excluir cliente só admin/manager.
-clientsRouter.use(accessRules([{ methods: ["DELETE"], path: /^\//, roles: ADMIN_MANAGER }], ALL_ROLES));
+clientsRouter.use(accessRules([{ methods: ["DELETE"], path: /^\/[0-9a-f-]+\/?$/, roles: ADMIN_MANAGER }, { methods: ["DELETE"], path: /^\/[0-9a-f-]+\/photo\/?$/, roles: ALL_ROLES }], ALL_ROLES));
 clientsRouter.param("id", uuidParam);
 
 clientsRouter.get("/", async (req: Request, res: Response): Promise<void> => {
@@ -198,7 +199,7 @@ clientsRouter.get("/:id/appointments", async (req: Request, res: Response): Prom
     `SELECT
        a.id, a.barbershop_id, a.barber_id, a.scheduled_date, a.scheduled_time,
        a.status, a.price, a.duration_minutes, a.notes, a.created_at,
-       b.name AS barber_name,
+       b.name AS barber_name, b.photo_url AS barber_photo_url,
        COALESCE(
          (SELECT jsonb_agg(s.name ORDER BY s.name)
           FROM public.appointment_services aps
@@ -376,4 +377,60 @@ clientsRouter.delete("/:id", async (req: Request, res: Response): Promise<void> 
     return;
   }
   res.status(204).send();
+});
+
+async function findClientPhotoInScope(
+  clientId: string,
+  ids: string[],
+): Promise<{ id: string; barbershop_id: string; photo_url: string | null } | null> {
+  const r = await pool.query<{ id: string; barbershop_id: string; photo_url: string | null }>(
+    `SELECT id, barbershop_id, photo_url FROM public.clients WHERE id = $1 AND barbershop_id = ANY($2::uuid[])`,
+    [clientId, ids],
+  );
+  return r.rows[0] ?? null;
+}
+
+/**
+ * POST /api/clients/:id/photo — upload manual. Body JSON: { image_base64, content_type? } (ou data URL).
+ * Resposta: { photo_url }.
+ */
+clientsRouter.post("/:id/photo", async (req: Request, res: Response): Promise<void> => {
+  let scope: { single: string } | { all: string[] };
+  try {
+    scope = await getBarbershopScope(req);
+  } catch {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const ids = "all" in scope ? scope.all : [scope.single];
+  const client = await findClientPhotoInScope(req.params.id, ids);
+  if (!client) {
+    res.status(404).json({ error: "Client not found" });
+    return;
+  }
+  const result = await uploadEntityPhoto("clients", client.barbershop_id, client.id, req.body);
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ photo_url: result.photo_url });
+});
+
+/** DELETE /api/clients/:id/photo — remove a foto. Resposta: { photo_url: null }. */
+clientsRouter.delete("/:id/photo", async (req: Request, res: Response): Promise<void> => {
+  let scope: { single: string } | { all: string[] };
+  try {
+    scope = await getBarbershopScope(req);
+  } catch {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const ids = "all" in scope ? scope.all : [scope.single];
+  const client = await findClientPhotoInScope(req.params.id, ids);
+  if (!client) {
+    res.status(404).json({ error: "Client not found" });
+    return;
+  }
+  await clearEntityPhoto("clients", client.barbershop_id, client.id, client.photo_url);
+  res.json({ photo_url: null });
 });

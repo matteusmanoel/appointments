@@ -17,6 +17,7 @@ import {
 } from "../outbound/dispatch-policy.js";
 import { barbershopTimezone, checkDispatchGate } from "../outbound/dispatch-gate.js";
 import { syncClientPhotoManual } from "../clients/sync-contact-photo.js";
+import { clientByPhoneLateralSql } from "../lib/client-photo-match-sql.js";
 import { getWhatsAppOrNull } from "../integrations/whatsapp/index.js";
 import { recordAgendaChange } from "../agenda/record-agenda-change.js";
 
@@ -245,18 +246,18 @@ integrationsRouter.get("/automations/scheduled-messages", async (req: Request, r
   const types = queryStringList(req.query.type);
   const status = (req.query.status as string) || undefined;
   const limit = Math.min(parseInt(String(req.query.limit ?? "50"), 10) || 50, 200);
-  const conditions = ["barbershop_id = $1"];
+  const conditions = ["m.barbershop_id = $1"];
   const params: unknown[] = [barbershopId];
   if (types.length === 1) {
     params.push(types[0]);
-    conditions.push(`type = $${params.length}`);
+    conditions.push(`m.type = $${params.length}`);
   } else if (types.length > 1) {
     params.push(types);
-    conditions.push(`type = ANY($${params.length}::text[])`);
+    conditions.push(`m.type = ANY($${params.length}::text[])`);
   }
   if (status) {
     params.push(status);
-    conditions.push(`status = $${params.length}`);
+    conditions.push(`m.status = $${params.length}`);
   }
   conditions.push(`NOT (
     m.status = 'queued' AND m.type IN ('reminder_24h', 'reminder_2h') AND NOT EXISTS (
@@ -281,15 +282,23 @@ integrationsRouter.get("/automations/scheduled-messages", async (req: Request, r
     service_names: string | null;
     appt_date: string | null;
     appt_time: string | null;
+    client_id: string | null;
+    client_photo_url: string | null;
   }>(
-    `SELECT id, type, to_phone, status, run_after, last_error, created_at,
-            payload_json->>'client_name' AS client_name,
-            payload_json->>'service_names' AS service_names,
-            payload_json->>'date' AS appt_date,
-            payload_json->>'time' AS appt_time
+    `SELECT m.id, m.type, m.to_phone, m.status, m.run_after, m.last_error, m.created_at,
+            m.payload_json->>'client_name' AS client_name,
+            m.payload_json->>'service_names' AS service_names,
+            m.payload_json->>'date' AS appt_date,
+            m.payload_json->>'time' AS appt_time,
+            COALESCE(appt_c.id, cl.id) AS client_id,
+            COALESCE(appt_c.photo_url, cl.photo_url) AS client_photo_url
      FROM public.scheduled_messages m
+     LEFT JOIN public.appointments appt
+       ON appt.id::text = m.payload_json->>'appointment_id' AND appt.barbershop_id = m.barbershop_id
+     LEFT JOIN public.clients appt_c ON appt_c.id = appt.client_id
+     ${clientByPhoneLateralSql("m.barbershop_id", "m.to_phone")}
      WHERE ${conditions.join(" AND ")}
-     ORDER BY created_at DESC
+     ORDER BY m.created_at DESC
      LIMIT $${params.length}`,
     params
   );
@@ -311,6 +320,8 @@ integrationsRouter.get("/automations/scheduled-messages", async (req: Request, r
       service_names: row.service_names ?? undefined,
       appt_date: row.appt_date ?? undefined,
       appt_time: row.appt_time ? String(row.appt_time).slice(0, 5) : undefined,
+      client_id: row.client_id ?? undefined,
+      client_photo_url: row.client_photo_url ?? null,
     }))
   );
 });

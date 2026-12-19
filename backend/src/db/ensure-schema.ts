@@ -243,6 +243,32 @@ export async function ensureCriticalSchema(): Promise<void> {
       if (!isUndefinedTableOrColumn(e)) throw e;
     });
 
+  // Fotos de barbeiros + índices de Reativação/Fila (ver supabase/migrations/20261219161000_barber_photo_url.sql).
+  await pool
+    .query(`ALTER TABLE public.barbers ADD COLUMN IF NOT EXISTS photo_url text`)
+    .catch((e) => {
+      if (!isUndefinedTableOrColumn(e)) throw e;
+    });
+  await pool
+    .query(
+      `UPDATE public.barbers
+          SET photo_url = avatar_url
+        WHERE photo_url IS NULL AND avatar_url IS NOT NULL AND btrim(avatar_url) <> ''`,
+    )
+    .catch(() => {});
+  for (const sql of [
+    `CREATE INDEX IF NOT EXISTS idx_scheduled_messages_shop_dedupe_all
+       ON public.scheduled_messages (barbershop_id, dedupe_key) WHERE dedupe_key IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_clients_shop_phone_digits
+       ON public.clients (barbershop_id, (regexp_replace(phone, '[^0-9]', '', 'g')))`,
+    `CREATE INDEX IF NOT EXISTS idx_waitlist_shop_phone_digits
+       ON public.appointment_waitlist (barbershop_id, (regexp_replace(client_phone, '[^0-9]', '', 'g')))`,
+    `CREATE INDEX IF NOT EXISTS idx_ai_conversations_shop_thread
+       ON public.ai_conversations (barbershop_id, external_thread_id)`,
+  ]) {
+    await pool.query(sql).catch(() => {});
+  }
+
   // Barbershop geo (WhatsApp location pin)
   await pool
     .query(
