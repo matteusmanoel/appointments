@@ -200,34 +200,88 @@ describe("POST /api/auth/otp/request por número vinculado", () => {
     expect(String(res.body.error)).toMatch(/WhatsApp vinculado/);
   });
 
-  it("número sem conta → mesma resposta neutra e nada é enviado (anti-enumeração)", async () => {
+  it("número sem conta → 404 ACCOUNT_NOT_FOUND e nada é enviado", async () => {
     dbWithAccount([]);
     const res = await request(app).post("/api/auth/otp/request").set("X-Forwarded-For", nextIp()).send({ phone: "45988432998" });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: true, channel: "whatsapp", destination_mask: "+55 ••• ••••" });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: "Não encontramos nenhuma conta vinculada a este WhatsApp.",
+      code: "ACCOUNT_NOT_FOUND",
+    });
     expect(fetchCalls).toHaveLength(0);
     expect(calls.some((c) => c.sql.includes("INSERT INTO public.password_reset_otps"))).toBe(false);
   });
 
-  it("número vinculado a mais de uma conta → neutro e nada é enviado", async () => {
+  it("e-mail sem conta → 404 ACCOUNT_NOT_FOUND e nada é enviado", async () => {
+    handler = (sql) => {
+      if (sql.includes("LOWER(TRIM(p.email))")) return { rows: [] };
+      return { rows: [] };
+    };
+    const res = await request(app)
+      .post("/api/auth/otp/request").set("X-Forwarded-For", nextIp())
+      .send({ email: "ninguem@example.com", channel: "email" });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: "Não encontramos nenhuma conta cadastrada com este e-mail.",
+      code: "ACCOUNT_NOT_FOUND",
+    });
+    expect(sendPasswordOtpEmail).not.toHaveBeenCalled();
+    expect(fetchCalls).toHaveLength(0);
+    expect(calls.some((c) => c.sql.includes("INSERT INTO public.password_reset_otps"))).toBe(false);
+  });
+
+  it("número vinculado a mais de uma conta → 409 AMBIGUOUS_PHONE e nada é enviado", async () => {
     dbWithAccount([
       { id: PROFILE_ID, email: "a@example.com", phone: "45988432998" },
       { id: "22222222-2222-2222-2222-222222222222", email: "b@example.com", phone: "45988432998" },
     ]);
     const res = await request(app).post("/api/auth/otp/request").set("X-Forwarded-For", nextIp()).send({ phone: "45988432998" });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error: "Este WhatsApp está vinculado a mais de uma conta. Use seu e-mail para recuperar a senha.",
+      code: "AMBIGUOUS_PHONE",
+    });
     expect(fetchCalls).toHaveLength(0);
   });
 
-  it("limite anti-spam por conta continua valendo", async () => {
+  it("limite anti-spam por conta continua valendo enquanto há código ativo", async () => {
     handler = (sql) => {
       if (sql.includes("ANY($1::text[])")) return { rows: [{ id: PROFILE_ID, email: "dono@example.com", phone: null }] };
-      if (sql.includes("count(*)")) return { rows: [{ n: otp.OTP_MAX_REQUESTS_PER_WINDOW }] };
+      if (sql.includes("count(*)")) return { rows: [{ n: otp.OTP_MAX_REQUESTS_PER_WINDOW, active: 1 }] };
       return { rows: [] };
     };
     const res = await request(app).post("/api/auth/otp/request").set("X-Forwarded-For", nextIp()).send({ phone: "45988432998" });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe("OTP_RATE_LIMITED");
     expect(fetchCalls).toHaveLength(0);
+    expect(calls.some((c) => c.sql.includes("INSERT INTO public.password_reset_otps"))).toBe(false);
+  });
+
+  it("reenvio depois que o código anterior expirou gera novo código de 10 min, invalida o antigo e envia", async () => {
+    // Janela de 15 min já atingiu o teto, mas nenhum código segue ativo (o anterior expirou).
+    handler = (sql) => {
+      if (sql.includes("ANY($1::text[])")) return { rows: [{ id: PROFILE_ID, email: "dono@example.com", phone: "45988432998" }] };
+      if (sql.includes("count(*)")) return { rows: [{ n: otp.OTP_MAX_REQUESTS_PER_WINDOW, active: 0 }] };
+      if (sql.includes("ORDER BY created_at DESC LIMIT 1")) return { rows: [{ recent: false }] };
+      return { rows: [] };
+    };
+    const res = await request(app).post("/api/auth/otp/request").set("X-Forwarded-For", nextIp()).send({ phone: "45988432998", channel: "whatsapp" });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: true, channel: "whatsapp", destination_mask: "+55 ••• ••••" });
+
+    const invalidate = calls.find((c) => c.sql.includes("SET consumed_at = now()") && c.sql.includes("consumed_at IS NULL"));
+    expect(invalidate).toBeTruthy();
+    const insert = calls.find((c) => c.sql.includes("INSERT INTO public.password_reset_otps"));
+    expect(insert).toBeTruthy();
+    expect(insert!.params[4]).toBe("10");
+    expect(calls.indexOf(invalidate!)).toBeLessThan(calls.indexOf(insert!));
+
+    expect(fetchCalls).toHaveLength(1);
+    const text = String(fetchCalls[0].body.text);
+    const m = text.match(/^Seu código de verificação é (\d{6}), válido por 10 minutos\. Para sua segurança, não o compartilhe\.$/);
+    expect(m).toBeTruthy();
+    expect(fetchCalls[0].body.choices).toEqual([`Copiar código|copy:${m![1]}`]);
+    expect(insert!.params[2]).toBe(otp.hashOtp(m![1], PROFILE_ID));
   });
 
   it("botão recusado → texto simples com a mesma mensagem", async () => {
