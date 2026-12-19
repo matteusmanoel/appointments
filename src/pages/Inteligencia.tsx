@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/EmptyState";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
 import { formatPhoneEditable } from "@/lib/input-masks";
@@ -433,6 +434,18 @@ const EVENT_BADGE: Record<
 // FeedAtividade — full-width
 // ---------------------------------------------------------------------------
 
+const MOBILE_PREVIEW_COUNT = 6;
+
+function SeeMoreButton({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+  return (
+    <div className="border-t p-2 md:hidden">
+      <Button type="button" variant="ghost" className="min-h-10 w-full" onClick={onToggle}>
+        {expanded ? "Ver menos" : "Ver mais"}
+      </Button>
+    </div>
+  );
+}
+
 function FeedAtividade() {
   const { data, isLoading } = useQuery({
     queryKey: ["intel-agenda-activity"],
@@ -444,6 +457,10 @@ function FeedAtividade() {
   useActivitySound(events);
   const freshIds = useFreshIds(events.map((e) => e.id));
   const [photo, setPhoto] = useState<ActivityEvent | null>(null);
+  const isMobile = useIsMobile();
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = isMobile && events.length > MOBILE_PREVIEW_COUNT;
+  const visibleEvents = collapsible && !expanded ? events.slice(0, MOBILE_PREVIEW_COUNT) : events;
   const photoName =
     photo && photo.name_confirmed === false && photo.wap_contact_name
       ? photo.wap_contact_name
@@ -451,15 +468,15 @@ function FeedAtividade() {
 
   return (
     <>
-    <Card className="flex h-full w-full flex-col overflow-hidden">
+    <Card className="flex w-full flex-col overflow-hidden md:h-full">
       <CardHeader className="shrink-0 border-b p-4 sm:p-6 sm:pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Activity className="w-4 h-4 text-purple-500" />
           Feed de Atividade
         </CardTitle>
       </CardHeader>
-      <CardContent className="p-0 flex-1 min-h-0">
-        <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <CardContent className="p-0 md:flex-1 min-h-0">
+        <div className="flex min-h-0 flex-col md:h-full md:overflow-y-auto">
           {isLoading && (
             <div className="space-y-2 p-4">
               {[...Array(4)].map((_, i) => (
@@ -476,7 +493,7 @@ function FeedAtividade() {
             />
           )}
           <ul className="divide-y">
-            {events.map((e) => {
+            {visibleEvents.map((e) => {
               const badge = activityBadge(e);
               const story = buildActivityLabel(e);
               const actorLabel = e.actor === "ai" ? "IA" : e.actor === "system" ? "Sistema" : "Gestor";
@@ -548,6 +565,7 @@ function FeedAtividade() {
               );
             })}
           </ul>
+          {collapsible && <SeeMoreButton expanded={expanded} onToggle={() => setExpanded((v) => !v)} />}
         </div>
       </CardContent>
     </Card>
@@ -657,7 +675,7 @@ function FilaDeEncaixe() {
   const rows = data ?? [];
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+    <div className="flex min-h-0 flex-col md:h-full md:overflow-y-auto">
       {isLoading && (
         <div className="space-y-2 p-4">
           {[...Array(3)].map((_, i) => (
@@ -772,8 +790,8 @@ function ProximosAtendimentos() {
   const groups = useMemo(() => groupByDate(items), [items]);
 
   return (
-    <Card className="flex h-full flex-col overflow-hidden">
-      <Tabs defaultValue="proximos" className="flex h-full min-h-0 flex-col">
+    <Card className="flex flex-col overflow-hidden md:h-full">
+      <Tabs defaultValue="proximos" className="flex min-h-0 flex-col md:h-full">
       <CardHeader className="shrink-0 space-y-3 border-b p-4 sm:p-6 sm:pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Calendar className="w-4 h-4 text-indigo-500" />
@@ -786,9 +804,9 @@ function ProximosAtendimentos() {
           <TabsTrigger value="reativacao" className={TAB_TRIGGER_CLS}>Reativação</TabsTrigger>
         </TabsList>
       </CardHeader>
-      <CardContent className="p-0 flex-1 min-h-0">
-        <TabsContent value="proximos" className="mt-0 h-full min-h-0">
-        <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <CardContent className="p-0 md:flex-1 min-h-0">
+        <TabsContent value="proximos" className="mt-0 min-h-0 md:h-full">
+        <div className="flex min-h-0 flex-col md:h-full md:overflow-y-auto">
           {isLoading && (
             <div className="space-y-2 p-4">
               {[...Array(4)].map((_, i) => (
@@ -860,10 +878,10 @@ function ProximosAtendimentos() {
           ))}
         </div>
         </TabsContent>
-        <TabsContent value="fila" className="mt-0 h-full min-h-0">
+        <TabsContent value="fila" className="mt-0 min-h-0 md:h-full">
           <FilaDeEncaixe />
         </TabsContent>
-        <TabsContent value="reativacao" className="mt-0 h-full min-h-0">
+        <TabsContent value="reativacao" className="mt-0 min-h-0 md:h-full">
           <ReactivationPanel />
         </TabsContent>
       </CardContent>
@@ -930,20 +948,24 @@ function LembretesPendentes() {
   const reminders = [...(data ?? [])].sort(
     (a, b) => new Date(a.run_after).getTime() - new Date(b.run_after).getTime(),
   );
+  const isMobile = useIsMobile();
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = isMobile && reminders.length > MOBILE_PREVIEW_COUNT;
+  const visibleReminders = collapsible && !expanded ? reminders.slice(0, MOBILE_PREVIEW_COUNT) : reminders;
   const pendingSkip = reminders.find((r) => r.id === pendingSkipId);
   const pendingDispatch = reminders.find((r) => r.id === pendingDispatchId);
 
   return (
     <>
-    <Card className="flex h-full flex-col overflow-hidden">
+    <Card className="flex flex-col overflow-hidden md:h-full">
       <CardHeader className="shrink-0 border-b p-4 sm:p-6 sm:pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <CalendarClock className="w-4 h-4 text-orange-500" />
           Lembretes Pendentes
         </CardTitle>
       </CardHeader>
-      <CardContent className="p-0 flex-1 min-h-0">
-        <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <CardContent className="p-0 md:flex-1 min-h-0">
+        <div className="flex min-h-0 flex-col md:h-full md:overflow-y-auto">
           {isLoading && (
             <div className="space-y-2 p-4">
               {[...Array(3)].map((_, i) => (
@@ -968,7 +990,7 @@ function LembretesPendentes() {
             />
           )}
           <ul className="divide-y">
-            {reminders.map((r: ScheduledMessage) => {
+            {visibleReminders.map((r: ScheduledMessage) => {
               const apptLabel = fmtApptDate(r.appt_date, r.appt_time);
               const dispara = new Date(r.run_after).toLocaleString("pt-BR", {
                 day: "2-digit",
@@ -1015,7 +1037,7 @@ function LembretesPendentes() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-2 shrink-0"
+                      className="min-h-10 min-w-10 px-2 shrink-0"
                       disabled={dispatchMutation.isPending}
                       onClick={() => setPendingDispatchId(r.id)}
                       title="Enviar este lembrete agora"
@@ -1026,7 +1048,7 @@ function LembretesPendentes() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 px-2 text-destructive hover:text-destructive shrink-0"
+                      className="min-h-10 min-w-10 px-2 text-destructive hover:text-destructive shrink-0"
                       disabled={skipMutation.isPending}
                       onClick={() => setPendingSkipId(r.id)}
                       title="Cancelar este lembrete"
@@ -1039,6 +1061,7 @@ function LembretesPendentes() {
               );
             })}
           </ul>
+          {collapsible && <SeeMoreButton expanded={expanded} onToggle={() => setExpanded((v) => !v)} />}
         </div>
       </CardContent>
     </Card>
@@ -1194,10 +1217,10 @@ export default function Inteligencia() {
         <UpgradeCard />
       ) : (
         <div className="flex min-w-0 flex-col gap-4 md:min-h-0 md:flex-1">
-          <div className="flex max-h-[32rem] min-h-[16rem] min-w-0 md:max-h-none md:min-h-0 md:flex-[1.25]">
+          <div className="flex min-w-0 md:min-h-0 md:flex-[1.25]">
             <FeedAtividade />
           </div>
-          <div className="grid min-w-0 grid-cols-1 gap-4 [&>*]:max-h-[32rem] md:min-h-0 md:flex-1 md:grid-cols-3 md:[&>*]:max-h-none">
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:min-h-0 md:flex-1 md:grid-cols-3">
             <ProximosAtendimentos />
             <LembretesPendentes />
             <CentralDoDia />

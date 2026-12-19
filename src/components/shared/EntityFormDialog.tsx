@@ -3,7 +3,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -17,11 +16,16 @@ interface EntityFormDialogProps {
   children: ReactNode;
   footer?: ReactNode;
   contentClassName?: string;
+  /** Ações extras no cabeçalho (ex.: botão "Editar" discreto ao lado do título). */
+  headerActions?: ReactNode;
+  /** Classes extras do rodapé (ex.: layout customizado de ações). */
+  footerClassName?: string;
 }
 
 /**
  * Dialog reutilizável para formulários de entidade (criar/editar).
- * Coloque o conteúdo do formulário em children e botões em footer.
+ * Estrutura mobile-first: header fixo, corpo rolável (`flex-1 min-h-0`) e footer fixo.
+ * Com o teclado virtual aberto, o corpo encolhe e rola — os campos nunca ficam atrás do footer.
  */
 export function EntityFormDialog({
   open,
@@ -31,32 +35,39 @@ export function EntityFormDialog({
   children,
   footer,
   contentClassName,
+  headerActions,
+  footerClassName,
 }: EntityFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "max-w-[calc(100vw-2rem)] sm:max-w-xl md:max-w-2xl max-h-[85vh] overflow-hidden grid grid-rows-[auto,1fr,auto]",
+          "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0 sm:max-w-xl md:max-w-2xl",
           contentClassName,
         )}
       >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+        <DialogHeader className="shrink-0 border-b px-4 pb-3 pt-4 pr-14 sm:px-6">
+          <DialogTitle className="leading-snug">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
+          {headerActions && <div className="flex flex-wrap items-center gap-2 pt-1">{headerActions}</div>}
         </DialogHeader>
         <div
-          className={cn(
-            "overflow-y-auto overflow-x-hidden scrollbar-thin min-w-0",
-            "px-4 sm:px-6 py-4",
-            footer && "pb-6"
-          )}
+          data-testid="entity-form-body"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-thin px-4 py-4 sm:px-6"
         >
           {children}
         </div>
         {footer && (
-          <DialogFooter className="grid grid-cols-2 gap-2 w-full sm:grid-cols-2">
+          <div
+            data-testid="entity-form-footer"
+            className={cn(
+              "grid shrink-0 grid-cols-2 gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6",
+              "[&>*]:w-full [&_button]:w-full",
+              footerClassName,
+            )}
+          >
             {footer}
-          </DialogFooter>
+          </div>
         )}
       </DialogContent>
     </Dialog>

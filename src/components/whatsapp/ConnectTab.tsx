@@ -16,7 +16,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { InfoHint } from "@/components/InfoHint";
-import { toBrazilInternationalDigits } from "@/lib/input-masks";
+import { formatPhoneDisplay, toBrazilInternationalDigits } from "@/lib/input-masks";
 
 export type ConnectTabProps = {
   loading: boolean;
@@ -321,7 +321,7 @@ export function ConnectTab({
               </div>
               {connection?.whatsapp_phone && (
                 <p className="text-sm text-muted-foreground">
-                  Número: {connection.whatsapp_phone}
+                  Número: {formatPhoneDisplay(connection.whatsapp_phone)}
                 </p>
               )}
               {connection?.ai_paused_until && new Date(connection.ai_paused_until).getTime() > Date.now() && (
@@ -365,11 +365,12 @@ export function ConnectTab({
               {webhookWarning && (
                 <p className="text-xs text-amber-600 dark:text-amber-500">{webhookWarning}</p>
               )}
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
                 {connection?.ai_paused_until && new Date(connection.ai_paused_until).getTime() > Date.now() ? (
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="default"
+                    className="w-full"
                     onClick={onResume}
                     disabled={resumePending}
                   >
@@ -380,6 +381,7 @@ export function ConnectTab({
                   <Button
                     size="sm"
                     variant="outline"
+                    className="w-full"
                     onClick={onAssume}
                     disabled={assumePending}
                   >
@@ -387,25 +389,27 @@ export function ConnectTab({
                     Assumir atendimento
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  onClick={() => setConfirmDisconnectOpen(true)}
-                  disabled={disconnectPending}
-                >
-                  {disconnectPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Desconectar
-                </Button>
                 {canUseWhatsApp && onOpenBillingPortal && (
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="outline"
+                    className="w-full"
                     onClick={onOpenBillingPortal}
                     disabled={portalLoading}
                   >
                     {portalLoading ? "Abrindo..." : "Adicionar novo número"}
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="w-full"
+                  onClick={() => setConfirmDisconnectOpen(true)}
+                  disabled={disconnectPending}
+                >
+                  {disconnectPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Desconectar
+                </Button>
               </div>
             </>
           ) : isConnecting ? (
@@ -719,6 +723,7 @@ export function ConnectTab({
             <Button
               size="sm"
               variant="outline"
+              className="mb-2 w-full sm:w-auto"
               onClick={() =>
                 onSendTest({
                   number: testTo.trim() || undefined,

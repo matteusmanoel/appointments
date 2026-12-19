@@ -85,6 +85,26 @@ describe("ConsentBanner", () => {
     expect(link.getAttribute("href")).toBe("/privacidade");
   });
 
+  it("não abre sozinho em /app/*, mas abre compacto quando o usuário pede", () => {
+    setTrackingConfigForTests({ metaPixelId: "META123", tiktokPixelId: "" });
+    renderBanner("/app/dashboard");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent(window, new Event("navalhia:consent-open"));
+    const dialog = screen.getByRole("dialog", { name: "Cookies e dados de marketing" });
+    expect(dialog.className).toContain("bottom-[calc(var(--mobile-bottom-nav-h)+env(safe-area-inset-bottom))]");
+    expect(screen.getByRole("button", { name: "Detalhes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Aceitar" }).className).toContain("min-h-10");
+  });
+
+  it("em rota pública abre sozinho e Detalhes expande o texto completo", () => {
+    setTrackingConfigForTests({ metaPixelId: "META123", tiktokPixelId: "" });
+    renderBanner("/");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("bottom-0");
+    fireEvent.click(screen.getByRole("button", { name: "Detalhes" }));
+    expect(dialog.textContent).toContain("transferência internacional");
+  });
+
   it("Aceitar e Recusar têm exatamente o mesmo estilo", () => {
     setTrackingConfigForTests({ metaPixelId: "META123", tiktokPixelId: "" });
     renderBanner();

@@ -88,7 +88,7 @@ export function RankingCard({ range }: RankingCardProps) {
             aria-selected={mode === "barbeiros"}
             onClick={() => setMode("barbeiros")}
             className={cn(
-              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+              "flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
               mode === "barbeiros"
                 ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
@@ -103,7 +103,7 @@ export function RankingCard({ range }: RankingCardProps) {
             aria-selected={mode === "clientes"}
             onClick={() => setMode("clientes")}
             className={cn(
-              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+              "flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
               mode === "clientes"
                 ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",

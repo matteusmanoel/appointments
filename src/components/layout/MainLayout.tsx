@@ -1,9 +1,11 @@
-import { CSSProperties, ReactNode, useMemo, useState } from "react";
+import { CSSProperties, ReactNode, useCallback, useMemo, useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { MobileNavSheet } from "./MobileNavSheet";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import { ChangePasswordModal } from "@/components/shared";
+import { ChangePasswordModal, ConfirmDialog } from "@/components/shared";
+import { AccountCheckoutModal } from "@/components/CheckoutModal";
+import { useNavigate } from "react-router-dom";
 import { AiUsageAlertBadge } from "@/components/layout/AiUsageAlertBadge";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import { MobilePageTitleProvider } from "./mobile-page-title";
@@ -18,7 +20,17 @@ export function MainLayout({ children }: MainLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileTitle, setMobileTitle] = useState<string | null>(null);
   const mobileTitleValue = useMemo(() => ({ title: mobileTitle, setTitle: setMobileTitle }), [mobileTitle]);
-  const { profile } = useAuth();
+  const { profile, logout } = useAuth();
+  const navigate = useNavigate();
+  // Modais da sidebar ficam aqui (fora do MobileNavSheet): fechar o menu não pode desmontá-los.
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const requestLogout = useCallback(() => setLogoutConfirmOpen(true), []);
+  const requestUpgrade = useCallback(() => setCheckoutOpen(true), []);
+  const handleLogout = useCallback(() => {
+    logout();
+    navigate("/login", { replace: true });
+  }, [logout, navigate]);
 
   const layoutStyle = useMemo(
     () =>
@@ -36,10 +48,17 @@ export function MainLayout({ children }: MainLayoutProps) {
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((s) => !s)}
+        onRequestLogout={requestLogout}
+        onRequestUpgrade={requestUpgrade}
       />
       {/* Header mobile: full width no topo; em md fica oculto (sidebar fixa no lugar) */}
       <header className="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center gap-4 border-b bg-background px-4 md:hidden">
-        <MobileNavSheet open={sheetOpen} onOpenChange={setSheetOpen} />
+        <MobileNavSheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          onRequestLogout={requestLogout}
+          onRequestUpgrade={requestUpgrade}
+        />
         <img src="/logo-v5.png" alt="NavalhIA" className="h-7 w-7 object-contain" />
         {mobileTitle ? (
           <span className="truncate font-display text-lg font-semibold text-foreground">{mobileTitle}</span>
@@ -54,7 +73,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           "transition-[padding-left] duration-200 ease-in-out motion-reduce:transition-none",
         )}
       >
-        <div className="w-full p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:py-8 md:pr-8 md:pl-0 md:pb-8">
+        <div className="w-full p-4 pb-[calc(var(--mobile-bottom-nav-h,3.5rem)+2.5rem+env(safe-area-inset-bottom))] md:py-8 md:pr-8 md:pl-0 md:pb-8">
           {profile?.billing_alert && (
             <div
               role="alert"
@@ -74,6 +93,17 @@ export function MainLayout({ children }: MainLayoutProps) {
         </div>
       </main>
       <MobileBottomNav onOpenMenu={() => setSheetOpen(true)} />
+      <AccountCheckoutModal open={checkoutOpen} onOpenChange={setCheckoutOpen} initialPlan="pro" />
+      <ConfirmDialog
+        open={logoutConfirmOpen}
+        onOpenChange={setLogoutConfirmOpen}
+        title="Sair da conta"
+        description="Tem certeza que deseja sair? Você precisará fazer login novamente para acessar o painel."
+        confirmLabel="Sair"
+        cancelLabel="Cancelar"
+        variant="destructive"
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

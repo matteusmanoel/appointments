@@ -19,12 +19,18 @@ import {
   EntityActionsMenu,
   EntityFormDialog,
   FieldInfo,
+  StepChoiceCard,
+  StepFlowDialog,
+  StepSummary,
+  type StepFlowStep,
 } from "@/components/shared";
+import { getBarbershopName, getDefaultBarbershopId, shouldAskBarbershop } from "@/lib/barbershop";
 import {
   LOYALTY_POINTS_HELP,
   SERVICE_CATEGORIES,
   SERVICE_CATEGORY_HELP,
   SERVICE_CATEGORY_LABELS,
+  SERVICE_TEMPLATES,
   templatesMissing,
   type ServiceCategory,
 } from "@/lib/service-templates";
@@ -94,6 +100,7 @@ export default function Servicos() {
   const queryClient = useQueryClient();
   const { profile, selectedScope } = useAuth();
   const [formOpen, setFormOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);
   const [applyingTemplates, setApplyingTemplates] = useState(false);
@@ -127,7 +134,7 @@ export default function Servicos() {
       }),
     onSuccess: async () => {
       await queryClient.refetchQueries({ queryKey: ["services"] });
-      setFormOpen(false);
+      setCreateOpen(false);
     },
   });
 
@@ -166,6 +173,7 @@ export default function Servicos() {
 
   const openCreate = () => {
     setEditingService(null);
+    setFormOpen(false);
     form.reset({
       name: "",
       description: "",
@@ -175,9 +183,12 @@ export default function Servicos() {
       is_active: true,
       points_to_earn: 0,
       points_to_redeem: "",
-      barbershop_id: "",
+      barbershop_id: getDefaultBarbershopId(
+        selectedScope === "__all__" ? "__all__" : profile?.barbershop_id,
+        profile,
+      ),
     });
-    setFormOpen(true);
+    setCreateOpen(true);
   };
 
   const openEdit = (service: Service) => {
@@ -196,36 +207,11 @@ export default function Servicos() {
   };
 
   const onSubmit = async (values: ServiceFormValues) => {
-    if (editingService) {
-      await withToast(
-        updateMutation.mutateAsync({
-          id: editingService.id,
-          body: {
-            name: values.name,
-            description: values.description || undefined,
-            price: values.price,
-            duration_minutes: values.duration_minutes,
-            category: values.category,
-            is_active: values.is_active,
-            points_to_earn: values.points_to_earn ?? 0,
-            points_to_redeem:
-              values.points_to_redeem === ""
-                ? null
-                : (values.points_to_redeem ?? null),
-          },
-        }),
-        {
-          successMessage: "Serviço atualizado.",
-          errorMessage: "Erro ao atualizar serviço.",
-        },
-      );
-    } else {
-      if (selectedScope === "__all__" && !values.barbershop_id) {
-        form.setError("barbershop_id", { message: "Selecione a filial." });
-        return;
-      }
-      await withToast(
-        createMutation.mutateAsync({
+    if (!editingService) return;
+    await withToast(
+      updateMutation.mutateAsync({
+        id: editingService.id,
+        body: {
           name: values.name,
           description: values.description || undefined,
           price: values.price,
@@ -235,17 +221,297 @@ export default function Servicos() {
           points_to_earn: values.points_to_earn ?? 0,
           points_to_redeem:
             values.points_to_redeem === ""
-              ? undefined
-              : (values.points_to_redeem ?? undefined),
-          barbershop_id: values.barbershop_id || undefined,
-        }),
-        {
-          successMessage: "Serviço criado.",
-          errorMessage: "Erro ao criar serviço.",
+              ? null
+              : (values.points_to_redeem ?? null),
         },
-      );
-    }
+      }),
+      {
+        successMessage: "Serviço atualizado.",
+        errorMessage: "Erro ao atualizar serviço.",
+      },
+    );
   };
+
+  const onCreateSubmit = async () => {
+    const ok = await form.trigger();
+    if (!ok) {
+      toastError("Revise os dados do serviço.");
+      return;
+    }
+    const values = form.getValues();
+    if (selectedScope === "__all__" && !values.barbershop_id) {
+      form.setError("barbershop_id", { message: "Selecione a filial." });
+      return;
+    }
+    await withToast(
+      createMutation.mutateAsync({
+        name: values.name,
+        description: values.description || undefined,
+        price: values.price,
+        duration_minutes: values.duration_minutes,
+        category: values.category,
+        is_active: values.is_active,
+        points_to_earn: values.points_to_earn ?? 0,
+        points_to_redeem:
+          values.points_to_redeem === ""
+            ? undefined
+            : (values.points_to_redeem ?? undefined),
+        barbershop_id: values.barbershop_id || undefined,
+      }),
+      {
+        successMessage: "Serviço criado.",
+        errorMessage: "Erro ao criar serviço.",
+      },
+    );
+  };
+
+  const validateFields = (fields: (keyof ServiceFormValues)[]) => async () => {
+    const ok = await form.trigger(fields);
+    if (ok) return null;
+    for (const f of fields) {
+      const msg = form.formState.errors[f]?.message;
+      if (typeof msg === "string" && msg) return msg;
+    }
+    return "Revise os dados.";
+  };
+
+  const watched = form.watch();
+  const priceNumber = Number(watched.price);
+  const createSteps: StepFlowStep[] = [
+    {
+      id: "filial",
+      question: "Em qual filial fica este serviço?",
+      incentive: "Cada filial tem seu próprio catálogo.",
+      skip: !shouldAskBarbershop(selectedScope, profile),
+      validate: () => (form.getValues("barbershop_id") ? null : "Selecione a filial."),
+      content: (
+        <div role="radiogroup" className="space-y-2">
+          {(profile?.barbershops ?? []).map((b) => (
+            <StepChoiceCard
+              key={b.id}
+              selected={watched.barbershop_id === b.id}
+              onSelect={() => form.setValue("barbershop_id", b.id, { shouldDirty: true })}
+              title={b.name}
+            />
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "nome",
+      question: "Qual é o nome do serviço?",
+      incentive: "Como aparece na agenda e no WhatsApp.",
+      validate: validateFields(["name"]),
+      content: (
+        <Form {...form}>
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="sr-only">Nome do serviço</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Ex: Corte masculino" autoFocus className="h-12 text-base" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div>
+              <p className="mb-2 text-xs text-muted-foreground">Sugestões rápidas</p>
+              <div className="flex flex-wrap gap-2">
+                {SERVICE_TEMPLATES.map((t) => (
+                  <Button
+                    key={t.name}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => {
+                      form.setValue("name", t.name, { shouldValidate: true });
+                      form.setValue("price", t.price);
+                      form.setValue("duration_minutes", t.duration_minutes);
+                      form.setValue("category", t.category);
+                    }}
+                  >
+                    {t.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Form>
+      ),
+    },
+    {
+      id: "preco-duracao",
+      question: "Quanto custa e quanto tempo leva?",
+      incentive: "O preço aparece para o cliente e a duração organiza a agenda.",
+      validate: validateFields(["price", "duration_minutes"]),
+      content: (
+        <Form {...form}>
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="price"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Preço</FormLabel>
+                  <FormControl>
+                    <div className="flex h-12 w-full items-center rounded-md border border-input bg-background px-3">
+                      <span className="text-sm text-muted-foreground">R$</span>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="0,00"
+                        autoFocus
+                        className="h-11 border-0 bg-transparent px-2 text-base shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                        value={formatCurrencyDigits(numberToCurrencyDigits(field.value))}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
+                          field.onChange(parseCurrencyDigitsToNumber(digits));
+                        }}
+                      />
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="duration_minutes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Duração (minutos)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="30"
+                      className="h-12 text-base"
+                      value={field.value === undefined || Number.isNaN(Number(field.value)) ? "" : String(field.value)}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
+                        field.onChange(digits === "" ? "" : Number(digits));
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        </Form>
+      ),
+    },
+    {
+      id: "detalhes",
+      question: "Algum detalhe extra?",
+      incentive: "Tudo opcional. Confira o resumo e cadastre.",
+      content: (
+        <Form {...form}>
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="category"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-1">
+                    Categoria
+                    <FieldInfo label="Sobre a categoria" text={SERVICE_CATEGORY_HELP} />
+                  </FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
+                    <FormControl>
+                      <SelectTrigger className="h-12">
+                        <SelectValue placeholder="Categoria" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {SERVICE_CATEGORIES.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {SERVICE_CATEGORY_LABELS[c]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Descrição</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Breve descrição" className="h-12" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="points_to_earn"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-1">
+                      Pontos que ganha
+                      <FieldInfo label="Sobre os pontos de fidelidade" text={LOYALTY_POINTS_HELP} />
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        placeholder="0"
+                        {...field}
+                        value={field.value ?? ""}
+                        onChange={(e) => field.onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="points_to_redeem"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Pontos para resgatar</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        placeholder="Não participa"
+                        value={field.value === "" ? "" : field.value}
+                        onChange={(e) => field.onChange(e.target.value === "" ? "" : Number(e.target.value))}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <StepSummary
+              items={[
+                { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), hidden: !shouldAskBarbershop(selectedScope, profile) },
+                { label: "Serviço", value: watched.name },
+                { label: "Preço", value: Number.isFinite(priceNumber) ? formatBRL(priceNumber) : "" },
+                { label: "Duração", value: watched.duration_minutes ? `${watched.duration_minutes} min` : "" },
+                { label: "Categoria", value: SERVICE_CATEGORY_LABELS[(watched.category ?? "corte") as ServiceCategory] },
+                { label: "Descrição", value: watched.description, hidden: !watched.description },
+              ]}
+            />
+          </div>
+        </Form>
+      ),
+    },
+  ];
 
   const applyTemplates = async () => {
     if (applyingTemplatesRef.current) return;
@@ -553,14 +819,10 @@ export default function Servicos() {
       </div>
 
       <EntityFormDialog
-        open={formOpen}
+        open={formOpen && !!editingService}
         onOpenChange={setFormOpen}
-        title={editingService ? "Editar Serviço" : "Novo Serviço"}
-        description={
-          editingService
-            ? "Altere os dados do serviço."
-            : "Preencha os dados do novo serviço."
-        }
+        title="Editar Serviço"
+        description="Altere os dados do serviço."
         footer={
           <>
             <Button variant="outline" onClick={() => setFormOpen(false)}>
@@ -568,41 +830,15 @@ export default function Servicos() {
             </Button>
             <Button
               onClick={form.handleSubmit(onSubmit)}
-              disabled={createMutation.isPending || updateMutation.isPending}
+              disabled={updateMutation.isPending}
             >
-              {editingService ? "Salvar" : "Criar"}
+              Salvar
             </Button>
           </>
         }
       >
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            {selectedScope === "__all__" && profile?.barbershops && profile.barbershops.length > 0 && !editingService && (
-              <FormField
-                control={form.control}
-                name="barbershop_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      Filial <span className="text-destructive">*</span>
-                    </FormLabel>
-                    <Select value={field.value || ""} onValueChange={field.onChange} required>
-                      <FormControl>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Selecione a filial" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {profile.barbershops.map((b) => (
-                          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
             <FormField
               control={form.control}
               name="name"
@@ -787,6 +1023,16 @@ export default function Servicos() {
           </form>
         </Form>
       </EntityFormDialog>
+
+      <StepFlowDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Novo serviço"
+        steps={createSteps}
+        onSubmit={onCreateSubmit}
+        submitLabel="Cadastrar serviço"
+        submitting={createMutation.isPending}
+      />
 
       {deleteTarget && (
         <ConfirmDialog

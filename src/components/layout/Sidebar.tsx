@@ -4,9 +4,11 @@ import { cn } from "@/lib/utils";
 interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onRequestLogout: () => void;
+  onRequestUpgrade: () => void;
 }
 
-export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
+export function Sidebar({ collapsed, onToggleCollapse, onRequestLogout, onRequestUpgrade }: SidebarProps) {
   return (
     <aside
       className={cn(
@@ -20,6 +22,8 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         className="flex-1"
         collapsed={collapsed}
         onToggleCollapse={onToggleCollapse}
+        onRequestLogout={onRequestLogout}
+        onRequestUpgrade={onRequestUpgrade}
       />
     </aside>
   );

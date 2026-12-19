@@ -24,8 +24,7 @@ export function MobileBottomNav({ onOpenMenu }: Props) {
   return (
     <nav
       aria-label="Navegação rápida"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur-md md:hidden"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto flex h-[var(--mobile-bottom-nav-h)] max-w-xl items-stretch justify-around">
         {items.map((item) => {

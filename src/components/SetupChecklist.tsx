@@ -57,7 +57,7 @@ export function SetupChecklist({
         <p className="text-sm text-amber-700 dark:text-amber-400 mb-2">
           Não foi possível carregar o status do setup.
         </p>
-        <Link to="/app/configuracoes" className="text-sm font-medium text-primary hover:underline">
+        <Link to="/app/configuracoes" className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline">
           Configurar manualmente →
         </Link>
       </div>
@@ -114,7 +114,7 @@ export function SetupChecklist({
         <h2 className="text-sm font-medium">Complete seu setup para começar a receber agendamentos</h2>
         <Link
           to="/app/onboarding-inicial"
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-primary hover:underline"
         >
           <Sparkles className="h-3.5 w-3.5" />
           Configurar com assistente
@@ -139,7 +139,7 @@ export function SetupChecklist({
                 <button
                   type="button"
                   onClick={() => setCheckoutOpen(true)}
-                  className="flex items-center gap-1.5 text-primary hover:underline font-medium"
+                  className="flex min-h-10 items-center gap-1.5 text-primary hover:underline font-medium"
                 >
                   <Icon className="h-4 w-4" />
                   {step.label} (Plano Profissional) →
@@ -147,7 +147,7 @@ export function SetupChecklist({
               ) : (
                 <Link
                   to={step.to}
-                  className="flex items-center gap-1.5 text-primary hover:underline font-medium"
+                  className="flex min-h-10 items-center gap-1.5 text-primary hover:underline font-medium"
                 >
                   <Icon className="h-4 w-4" />
                   {step.label} →
@@ -158,7 +158,7 @@ export function SetupChecklist({
                   Hoje: {hoursSummary}.
                   <button
                     type="button"
-                    className="font-medium text-primary hover:underline"
+                    className="inline-flex min-h-10 items-center font-medium text-primary hover:underline"
                     onClick={() => {
                       confirmHours(barbershop?.id);
                       forceRender((n) => n + 1);
