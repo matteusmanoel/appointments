@@ -16,10 +16,9 @@ import {
   scheduledTypePurpose,
 } from "../outbound/dispatch-policy.js";
 import { barbershopTimezone, checkDispatchGate } from "../outbound/dispatch-gate.js";
-import { getWhatsAppOrNull, loadConnection } from "../integrations/whatsapp/index.js";
-import { fetchProfilePictureUrl } from "../integrations/whatsapp/evolution-client.js";
+import { syncClientPhotoManual } from "../clients/sync-contact-photo.js";
+import { getWhatsAppOrNull } from "../integrations/whatsapp/index.js";
 import { recordAgendaChange } from "../agenda/record-agenda-change.js";
-import { brPhoneMatchKeys, phoneForStorage } from "../lib/phone-match.js";
 
 function isUndefinedTable(e: unknown): boolean {
   return (e as { code?: string })?.code === "42P01";
@@ -57,39 +56,12 @@ integrationsRouter.post("/whatsapp/contact-photo/sync", async (req: Request, res
     res.status(400).json({ error: "Telefone inválido" });
     return;
   }
-  const phone = phoneForStorage(parsed.data.phone);
-  const matchKeys = brPhoneMatchKeys(phone);
-  const conn = await loadConnection(barbershopId, "evolution");
-  const instanceName = conn?.evolution_instance_name;
-  if (!instanceName || conn.status !== "connected") {
-    res.status(409).json({ error: "WhatsApp Evolution não está conectado." });
+  const result = await syncClientPhotoManual(barbershopId, parsed.data.phone);
+  if (result.status === 200) {
+    res.json({ photo_url: result.photo_url });
     return;
   }
-  let photoUrl: string | null;
-  try {
-    photoUrl = await fetchProfilePictureUrl(instanceName, phone);
-  } catch (e) {
-    console.error("contact-photo sync:", e);
-    res.status(502).json({ error: "Não foi possível buscar a foto no WhatsApp." });
-    return;
-  }
-  if (!photoUrl) {
-    res.status(404).json({ error: "Este contato não tem foto de perfil pública." });
-    return;
-  }
-  const upd = await pool.query<{ photo_url: string }>(
-    `UPDATE public.clients
-     SET photo_url = $3, updated_at = now()
-     WHERE barbershop_id = $1
-       AND regexp_replace(phone, '[^0-9]', '', 'g') = ANY($2::text[])
-     RETURNING photo_url`,
-    [barbershopId, matchKeys, photoUrl],
-  );
-  if (upd.rows.length === 0) {
-    res.status(404).json({ error: "Cliente não encontrado para este telefone." });
-    return;
-  }
-  res.json({ photo_url: upd.rows[0].photo_url });
+  res.status(result.status).json({ error: result.error });
 });
 
 integrationsRouter.use("/whatsapp", whatsappRouter);

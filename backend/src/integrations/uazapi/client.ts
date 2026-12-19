@@ -632,3 +632,66 @@ export async function downloadInboundAudio(
   }
   throw lastError instanceof Error ? lastError : new Error("Uazapi: falha ao baixar a mídia.");
 }
+
+
+const UAZAPI_AVATAR_TIMEOUT_MS = 8_000;
+
+/**
+ * Busca a foto de perfil de um contato — POST /chat/avatar (header `token`).
+ * Body: { number, preview, force }. Retorno: { url } (vazio quando o contato não tem foto pública).
+ * `url` vazio/ausente → null. 404 → null. Timeout curto (8 s) para não travar inbound/IA.
+ * Número: só dígitos, com DDI 55 para nacionais de 10/11 dígitos (mesmo formato dos demais envios).
+ */
+export async function fetchUazapiChatAvatar(
+  params: {
+    token: string;
+    number: string;
+    preview?: boolean;
+    force?: boolean;
+    timeoutMs?: number;
+  },
+  opts?: UazapiHttpOpts,
+): Promise<string | null> {
+  const base = getBaseUrl(opts);
+  const digits = params.number.replace(/\D/g, "");
+  if (!digits) return null;
+  const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  const res = await fetchWithTimeout(`${base}/chat/avatar`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      token: params.token,
+    },
+    body: JSON.stringify({
+      number,
+      preview: params.preview ?? false,
+      force: params.force ?? false,
+    }),
+    timeoutMs: params.timeoutMs ?? UAZAPI_AVATAR_TIMEOUT_MS,
+    fetchImpl: opts?.fetchImpl,
+    allowLocal: opts?.allowLocal,
+    lookup: opts?.lookup,
+  });
+
+  if (res.status === 404) {
+    await discardBody(res);
+    return null;
+  }
+  if (!res.ok) {
+    await discardBody(res);
+    throw uazapiHttpError("chat/avatar", res.status);
+  }
+
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return null;
+  }
+  const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  const nested = rec?.data && typeof rec.data === "object" ? (rec.data as Record<string, unknown>) : null;
+  const url = rec?.url ?? rec?.URL ?? rec?.avatar ?? rec?.profilePictureUrl ?? nested?.url;
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
