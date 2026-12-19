@@ -10,7 +10,7 @@ import {
   scheduleReminderForAppointment,
 } from "../outbound/scheduled-messages.js";
 import { updateClientMemoryFromAppointmentEvent } from "../ai/memory/client-memory.js";
-import { requireTenantRefs, uuidParam } from "../lib/tenant-refs.js";
+import { findForeignRefs, requireTenantRefs, uuidParam } from "../lib/tenant-refs.js";
 import { recordAgendaChangeFromAppointment } from "../agenda/record-agenda-change.js";
 import { assertBarbershopOpenForSlot } from "../lib/business-hours-guard.js";
 
@@ -69,6 +69,28 @@ async function checkSlotConflict(
   const r = await db.query(query, params);
   return r.rows.length > 0;
 }
+
+/** Insere todos os serviços do agendamento numa única query (antes: 1 INSERT por serviço, em sequência). */
+async function insertAppointmentServices(
+  db: { query: (text: string, params?: unknown[]) => Promise<unknown> },
+  appointmentId: string,
+  snapshots: { service_id: string; name: string; price: number; duration_minutes: number }[]
+): Promise<void> {
+  if (snapshots.length === 0) return;
+  const values: unknown[] = [];
+  const tuples = snapshots.map((s, pos) => {
+    const base = values.length;
+    values.push(appointmentId, s.service_id, s.price, s.duration_minutes, s.name || null, pos);
+    return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6})`;
+  });
+  await db.query(
+    `INSERT INTO public.appointment_services (appointment_id, service_id, price, duration_minutes, service_name, position)
+     VALUES ${tuples.join(", ")}`,
+    values
+  );
+}
+
+const hhmm = (t: unknown): string => String(t ?? "").slice(0, 5);
 
 export const appointmentsRouter = Router();
 
@@ -181,8 +203,6 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
     barbershopId = scope.single;
   }
   const { client_id, barber_id, scheduled_date, scheduled_time, notes } = parsed.data;
-  // client_id e barber_id precisam ser DESTA barbearia (antes: cliente/barbeiro de outro tenant era aceito e vazava nome/telefone na listagem)
-  if (!(await requireTenantRefs(res, barbershopId, { clients: [client_id], barbers: [barber_id] }))) return;
   const serviceIds: string[] = parsed.data.service_ids?.length
     ? parsed.data.service_ids
     : parsed.data.service_id
@@ -192,10 +212,27 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
     res.status(400).json({ error: "service_id or service_ids (min 1) required" });
     return;
   }
-  const serviceRows = await pool.query(
-    "SELECT id, name, price, duration_minutes FROM public.services WHERE id = ANY($1::uuid[]) AND barbershop_id = $2",
-    [serviceIds, barbershopId]
-  );
+  // Leituras independentes em paralelo (antes: 4 idas sequenciais ao banco: refs do tenant [cliente, barbeiro], serviços, comissão).
+  // A ordem das respostas de erro é a mesma de antes: tenant (404) → serviços (404).
+  const [foreignRefs, serviceRows, barberRow] = await Promise.all([
+    findForeignRefs(barbershopId, { clients: [client_id], barbers: [barber_id] }),
+    pool.query(
+      "SELECT id, name, price, duration_minutes FROM public.services WHERE id = ANY($1::uuid[]) AND barbershop_id = $2",
+      [serviceIds, barbershopId]
+    ),
+    pool.query(
+      "SELECT commission_percentage FROM public.barbers WHERE id = $1 AND barbershop_id = $2",
+      [barber_id, barbershopId]
+    ),
+  ]);
+  if (foreignRefs.length > 0) {
+    const first = foreignRefs[0]!;
+    res.status(404).json({
+      error: `${first.label}${first.ids.length > 1 ? "s" : ""} não encontrado${first.ids.length > 1 ? "s" : ""}`,
+      ids: first.ids,
+    });
+    return;
+  }
   type ServiceRow = { id: string; name: string; price: unknown; duration_minutes: unknown };
   const byId = new Map<string, ServiceRow>(serviceRows.rows.map((r: ServiceRow) => [r.id, r]));
   const missing = serviceIds.filter((id) => !byId.has(id));
@@ -203,10 +240,6 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
     res.status(404).json({ error: "Service(s) not found", ids: missing });
     return;
   }
-  const barberRow = await pool.query(
-    "SELECT commission_percentage FROM public.barbers WHERE id = $1 AND barbershop_id = $2",
-    [barber_id, barbershopId]
-  );
   const barberPct = barberRow.rows[0]?.commission_percentage ?? 40;
   let totalPrice = 0;
   let totalDuration = 0;
@@ -235,12 +268,15 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
   try {
     await client.query("BEGIN");
     await lockBarberDay(client, barber_id, scheduled_date);
+    // Mesma conexão da transação (antes: pool.query pegava uma 2ª conexão do pool enquanto esta ficava presa).
     const hasConflict = await checkSlotConflict(
       barbershopId,
       barber_id,
       scheduled_date,
       timeNorm,
-      totalDuration
+      totalDuration,
+      undefined,
+      client
     );
     if (hasConflict) {
       await client.query("ROLLBACK");
@@ -254,14 +290,7 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
       [barbershopId, client_id, barber_id, serviceIds[0], scheduled_date, timeNorm, totalDuration, totalPrice, commissionAmount, notes ?? null]
     );
     const appointment = appResult.rows[0];
-    for (let pos = 0; pos < snapshots.length; pos++) {
-      const s = snapshots[pos];
-      await client.query(
-        `INSERT INTO public.appointment_services (appointment_id, service_id, price, duration_minutes, service_name, position)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [appointment.id, s.service_id, s.price, s.duration_minutes, s.name || null, pos]
-      );
-    }
+    await insertAppointmentServices(client, appointment.id, snapshots);
     await client.query("COMMIT");
     const serviceIdsArr = snapshots.map((s) => s.service_id);
     const serviceNamesArr = snapshots.map((s) => s.name);
@@ -361,7 +390,10 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
     return;
   }
   const existing = await pool.query(
-    "SELECT *, scheduled_date::text AS scheduled_date_text FROM public.appointments WHERE id = $1 AND barbershop_id = $2",
+    `SELECT a.*, a.scheduled_date::text AS scheduled_date_text,
+            (SELECT COALESCE(array_agg(aps.service_id ORDER BY aps.position), ARRAY[]::uuid[])
+               FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS current_service_ids
+     FROM public.appointments a WHERE a.id = $1 AND a.barbershop_id = $2`,
     [req.params.id, barbershopId]
   );
   if (existing.rows.length === 0) {
@@ -377,10 +409,17 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
     commissionAmount: number;
   } | null = null;
   if (parsed.data.service_ids?.length) {
-    const serviceRows = await pool.query(
-      "SELECT id, name, price, duration_minutes FROM public.services WHERE id = ANY($1::uuid[]) AND barbershop_id = $2",
-      [parsed.data.service_ids, barbershopId]
-    );
+    // Serviços e comissão do barbeiro são independentes: 1 ida ao banco em vez de 2 sequenciais.
+    const [serviceRows, barberRowForServices] = await Promise.all([
+      pool.query(
+        "SELECT id, name, price, duration_minutes FROM public.services WHERE id = ANY($1::uuid[]) AND barbershop_id = $2",
+        [parsed.data.service_ids, barbershopId]
+      ),
+      pool.query(
+        "SELECT commission_percentage FROM public.barbers WHERE id = $1 AND barbershop_id = $2",
+        [row.barber_id, barbershopId]
+      ),
+    ]);
     type ServiceRowP = { id: string; name: string; price: unknown; duration_minutes: unknown };
     const byId = new Map<string, ServiceRowP>(serviceRows.rows.map((r: ServiceRowP) => [r.id, r]));
     const missing = parsed.data.service_ids.filter((id: string) => !byId.has(id));
@@ -399,10 +438,7 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
       totalDuration += dur;
       snapshots.push({ service_id: r2.id, name: r2.name ?? "", price, duration_minutes: dur });
     }
-    const barberRow = await pool.query(
-      "SELECT commission_percentage FROM public.barbers WHERE id = $1 AND barbershop_id = $2",
-      [row.barber_id, barbershopId]
-    );
+    const barberRow = barberRowForServices;
     const pct = barberRow.rows[0] ? Number(barberRow.rows[0].commission_percentage) || 0 : 0;
     const commissionAmount = totalPrice * (pct / 100);
     durationMinutes = totalDuration;
@@ -470,9 +506,26 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
   const FREE_STATUSES = ["cancelled", "no_show"];
   const reactivates =
     parsed.data.status !== undefined && !FREE_STATUSES.includes(parsed.data.status) && FREE_STATUSES.includes(String(row.status));
-  const movesSlot = parsed.data.scheduled_date !== undefined || parsed.data.scheduled_time !== undefined;
   const resultingStatus = parsed.data.status ?? String(row.status);
-  const needsLock = !FREE_STATUSES.includes(resultingStatus) && (movesSlot || pendingServices !== null || reactivates);
+  // O formulário de edição reenvia data/hora/status mesmo sem alterar. Comparar com o valor gravado evita tomar o
+  // lock do barbeiro/dia (e esperar quem estiver agendando) quando o horário ocupado não muda de fato.
+  const prevDate = String(row.scheduled_date_text);
+  const prevTime = hhmm(row.scheduled_time);
+  const nextDate = parsed.data.scheduled_date ?? prevDate;
+  const nextTime = parsed.data.scheduled_time !== undefined ? hhmm(parsed.data.scheduled_time) : prevTime;
+  const dateChanged = nextDate !== prevDate;
+  const timeChanged = nextTime !== prevTime;
+  const statusChanged = parsed.data.status !== undefined && parsed.data.status !== String(row.status);
+  const currentServiceIds: string[] = Array.isArray(row.current_service_ids) && row.current_service_ids.length > 0
+    ? row.current_service_ids.map(String)
+    : (row.service_id ? [String(row.service_id)] : []);
+  const servicesChanged =
+    pendingServices !== null &&
+    (parsed.data.service_ids!.length !== currentServiceIds.length ||
+      parsed.data.service_ids!.some((id: string, idx: number) => id !== currentServiceIds[idx]));
+  const durationChanged = pendingServices !== null && pendingServices.totalDuration !== Number(row.duration_minutes);
+  const needsLock =
+    !FREE_STATUSES.includes(resultingStatus) && (dateChanged || timeChanged || durationChanged || reactivates);
   if (updates.length > 0 || pendingServices) {
     values.push(req.params.id, barbershopId);
     const idPos = i;
@@ -539,14 +592,7 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
       }
       if (pendingServices) {
         await tx.query("DELETE FROM public.appointment_services WHERE appointment_id = $1", [req.params.id]);
-        for (let pos = 0; pos < pendingServices.snapshots.length; pos++) {
-          const sn = pendingServices.snapshots[pos];
-          await tx.query(
-            `INSERT INTO public.appointment_services (appointment_id, service_id, price, duration_minutes, service_name, position)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [req.params.id, sn.service_id, sn.price, sn.duration_minutes, sn.name || null, pos]
-          );
-        }
+        await insertAppointmentServices(tx, req.params.id, pendingServices.snapshots);
         await tx.query(
           `UPDATE public.appointments SET service_id = $1, duration_minutes = $2, price = $3, commission_amount = $4, updated_at = now() WHERE id = $5 AND barbershop_id = $6`,
           [
@@ -579,11 +625,16 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
       tx.release();
     }
   }
-  const shouldCancelReminders = parsed.data.status === "cancelled" || parsed.data.status === "no_show";
+  // Antes: qualquer PATCH que trouxesse data/hora (o formulário sempre traz) cancelava e recriava os lembretes,
+  // mesmo sem mudança. Agora só mexe nos lembretes se data/hora/serviços mudaram de fato, ou se o status MUDOU
+  // para cancelado/falta/concluído (aí os lembretes pendentes são cancelados).
+  const REMINDER_OFF_STATUSES = ["cancelled", "no_show", "completed"];
+  const shouldCancelReminders =
+    parsed.data.status !== undefined && statusChanged && REMINDER_OFF_STATUSES.includes(parsed.data.status);
   const shouldRescheduleReminders =
-    (parsed.data.scheduled_date !== undefined || parsed.data.scheduled_time !== undefined) &&
-    parsed.data.status !== "cancelled" &&
-    parsed.data.status !== "no_show";
+    (dateChanged || timeChanged || servicesChanged) &&
+    !shouldCancelReminders &&
+    !REMINDER_OFF_STATUSES.includes(resultingStatus);
   if (shouldCancelReminders || shouldRescheduleReminders) {
     await cancelReminderForAppointment(req.params.id);
   }
@@ -658,6 +709,8 @@ appointmentsRouter.patch("/:id", async (req: Request, res: Response): Promise<vo
   if (out && Array.isArray(out.service_names) && out.service_names.length) {
     out.service_name = out.service_names[0];
   }
+  delete existing.rows[0].current_service_ids;
+  if (out) delete out.current_service_ids;
 
   // Memory hooks for high-signal events: completed and no_show
   // Fire-and-forget — never block the response

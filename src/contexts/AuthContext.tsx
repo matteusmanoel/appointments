@@ -146,12 +146,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     profileRequest.current += 1;
   }, []);
 
+  /**
+   * Restaura a unidade salva (multi-unidade) a partir de um perfil já carregado, sem repetir o GET /me
+   * que acabou de trazer esse mesmo perfil. Mesma regra de refetchProfile(true).
+   */
+  const restoreSelectedBarbershop = useCallback(async (profile: Profile) => {
+    if (!profile.barbershops || profile.barbershops.length <= 1) return;
+    const saved = localStorage.getItem(SELECTED_BARBERSHOP_KEY);
+    if (!saved || !profile.barbershops.some((b) => b.id === saved) || saved === profile.barbershop_id) return;
+    const requestId = profileRequest.current;
+    try {
+      const { token } = await authApi.switchBarbershop(saved);
+      setToken(token);
+      const switched = normalizeAuthProfile(await authApi.me());
+      if (requestId !== profileRequest.current) return;
+      applyProfile(switched);
+    } catch {
+      localStorage.removeItem(SELECTED_BARBERSHOP_KEY);
+    }
+  }, [applyProfile]);
+
   const login = useCallback(async (email: string, password: string) => {
     beginSession();
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const { token } = await authApi.login(email, password);
+      const { token, me } = await authApi.login(email, password);
       setToken(token);
+      if (me && typeof me === "object" && typeof me.id === "string") {
+        // Backend novo: o login já devolve o perfil completo (igual ao /me). Evita 2 GETs sequenciais antes de navegar.
+        const profile = applyProfile(normalizeAuthProfile(me));
+        setState((s) => ({ ...s, error: null }));
+        restoredBarbershopRef.current = true;
+        await restoreSelectedBarbershop(profile);
+        return;
+      }
       applyProfile(normalizeAuthProfile(await authApi.me()));
       setState((s) => ({ ...s, error: null }));
       restoredBarbershopRef.current = false;
@@ -161,7 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setState((s) => ({ ...s, profile: null, loading: false, error: message }));
       throw e;
     }
-  }, [applyProfile, beginSession, refetchProfile]);
+  }, [applyProfile, beginSession, refetchProfile, restoreSelectedBarbershop]);
 
   const loginWithToken = useCallback(async (token: string, opts?: { skipRefetch?: boolean }) => {
     beginSession();
