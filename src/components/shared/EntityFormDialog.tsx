@@ -24,6 +24,7 @@ interface EntityFormDialogProps {
 
 /**
  * Dialog reutilizável para formulários de entidade (criar/editar).
+ * Mobile (< 768px): bottom-sheet ancorado na base (puxador, título à esquerda, X circular).
  * Estrutura mobile-first: header fixo, corpo rolável (`flex-1 min-h-0`) e footer fixo.
  * Com o teclado virtual aberto, o corpo encolhe e rola — os campos nunca ficam atrás do footer.
  */
@@ -42,11 +43,11 @@ export function EntityFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0 sm:max-w-xl md:max-w-2xl",
+          "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0 sm:max-w-xl md:max-w-2xl max-md:max-h-[92dvh] max-md:pb-0",
           contentClassName,
         )}
       >
-        <DialogHeader className="shrink-0 border-b px-4 pb-3 pt-4 pr-14 sm:px-6">
+        <DialogHeader className="shrink-0 border-b px-4 pb-3 pt-4 pr-14 sm:px-6 max-md:pt-3 max-md:pr-16">
           <DialogTitle className="leading-snug">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
           {headerActions && <div className="flex flex-wrap items-center gap-2 pt-1">{headerActions}</div>}
@@ -61,8 +62,8 @@ export function EntityFormDialog({
           <div
             data-testid="entity-form-footer"
             className={cn(
-              "grid shrink-0 grid-cols-2 gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6",
-              "[&>*]:w-full [&_button]:w-full",
+              "grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-4 py-3 pb-[max(0.75rem,var(--sheet-safe-bottom,env(safe-area-inset-bottom)))] sm:px-6",
+              "[&>*]:w-full [&_button]:w-full max-md:[&_button]:min-h-11 max-md:[&_button]:rounded-full",
               footerClassName,
             )}
           >

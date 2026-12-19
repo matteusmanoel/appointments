@@ -40,7 +40,8 @@ import {
   type BarbershopClosure,
 } from "@/lib/api";
 import { formatPhoneBR, parsePhoneBR } from "@/lib/input-masks";
-import { ConfirmDialog, EntityFormDialog } from "@/components/shared";
+import { ConfirmDialog, EntityFormDialog, StepFlowDialog, type StepFlowStep } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { LoadingState } from "@/components/LoadingState";
 import { confirmHours } from "@/lib/business-hours-setup";
 import { toastError, toastSuccess, withToast } from "@/lib/toast-helpers";
@@ -507,6 +508,65 @@ export default function Configuracoes() {
       slug: values.slug?.trim() || undefined,
     });
   };
+
+  const isMobile = useIsMobile();
+  const newUnitWatched = newUnitForm.watch();
+  const firstUnitError = async (field: "name" | "slug", fallback: string) => {
+    if (await newUnitForm.trigger(field)) return null;
+    const msg = newUnitForm.formState.errors[field]?.message;
+    return typeof msg === "string" && msg ? msg : fallback;
+  };
+  /** Mobile: criação de unidade em uma pergunta por tela, terminando no "Confere?". */
+  const newUnitSteps: StepFlowStep[] = [
+    {
+      id: "nome",
+      question: "Qual o nome da unidade?",
+      incentive: "Ex.: Unidade Centro.",
+      validate: () => firstUnitError("name", "Informe o nome da unidade."),
+      content: (
+        <Form {...newUnitForm}>
+          <FormField
+            control={newUnitForm.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Nome da unidade</FormLabel>
+                <FormControl>
+                  <Input placeholder="Ex: Unidade Centro" className="h-12 text-base" autoFocus {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+    {
+      id: "slug",
+      question: "Quer personalizar o link?",
+      incentive: "Opcional. O slug vira o link de agendamento (/b/slug).",
+      optional: true,
+      onSkip: () => newUnitForm.setValue("slug", "", { shouldDirty: true }),
+      validate: () => firstUnitError("slug", "Confira o slug."),
+      content: (
+        <Form {...newUnitForm}>
+          <FormField
+            control={newUnitForm.control}
+            name="slug"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Slug</FormLabel>
+                <FormControl>
+                  <Input placeholder="Ex: centro (link: /b/centro)" className="h-12 text-base" autoFocus {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+  ];
 
   const form = useForm<BarbershopFormValues>({
     resolver: zodResolver(barbershopSchema),
@@ -1205,8 +1265,26 @@ export default function Configuracoes() {
         </DialogContent>
       </Dialog>
 
+      <StepFlowDialog
+        open={newUnitModalOpen && isMobile}
+        onOpenChange={setNewUnitModalOpen}
+        title="Nova unidade"
+        steps={newUnitSteps}
+        reviewItems={[
+          { label: "Nome", value: newUnitWatched.name, stepId: "nome" },
+          {
+            label: "Link de agendamento",
+            value: newUnitWatched.slug ? `/b/${newUnitWatched.slug}` : "Automático",
+            stepId: "slug",
+          },
+        ]}
+        onSubmit={() => newUnitForm.handleSubmit(onSubmitNewUnit)()}
+        submitLabel="Criar unidade"
+        submitting={createBranchMutation.isPending}
+      />
+
       <EntityFormDialog
-        open={newUnitModalOpen}
+        open={newUnitModalOpen && !isMobile}
         onOpenChange={setNewUnitModalOpen}
         title="Nova unidade"
         description="Crie uma nova filial na sua conta. O slug será usado no link de agendamento (/b/slug)."

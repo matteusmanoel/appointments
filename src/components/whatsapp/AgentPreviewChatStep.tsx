@@ -720,7 +720,7 @@ export function AgentPreviewChatStep({
         }}
       />
       <Dialog open={diagnosticModalOpen} onOpenChange={setDiagnosticModalOpen}>
-        <DialogContent className="max-w-4xl w-[95vw] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl md:w-[95vw] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-4 w-4" />

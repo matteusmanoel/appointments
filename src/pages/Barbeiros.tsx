@@ -16,11 +16,12 @@ import {
   EntityFormDialog,
   StepChoiceCard,
   StepFlowDialog,
-  StepSummary,
   type StepFlowStep,
+  type StepReviewItem,
 } from "@/components/shared";
 import { getBarbershopName, getDefaultBarbershopId, shouldAskBarbershop } from "@/lib/barbershop";
 import { toastError, withToast } from "@/lib/toast-helpers";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Form,
@@ -120,6 +121,7 @@ export default function Barbeiros() {
   const [editingBarber, setEditingBarber] = useState<Barber | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Barber | null>(null);
   useMobilePageTitle("Barbeiros");
+  const isMobile = useIsMobile();
 
   const {
     data: barbers = [],
@@ -365,12 +367,16 @@ export default function Barbeiros() {
 
   const watched = form.watch();
   const statusLabels: Record<string, string> = { active: "Ativo", inactive: "Inativo", break: "Intervalo" };
-  const createSteps: StepFlowStep[] = [
+  const isEditing = !!editingBarber;
+  const askBarbershop = !isEditing && shouldAskBarbershop(selectedScope, profile);
+
+  /** Etapas compartilhadas: criação (passo a passo) e edição no mobile (lápis do "Confere?"). */
+  const barberSteps: StepFlowStep[] = [
     {
       id: "filial",
       question: "Em qual filial este barbeiro trabalha?",
       incentive: "Você pode ajustar depois.",
-      skip: !shouldAskBarbershop(selectedScope, profile),
+      skip: !askBarbershop,
       validate: () => (form.getValues("barbershop_id") ? null : "Selecione a filial."),
       content: (
         <div role="radiogroup" className="space-y-2">
@@ -387,7 +393,7 @@ export default function Barbeiros() {
     },
     {
       id: "nome",
-      question: "Qual é o nome do barbeiro?",
+      question: "Qual o nome do barbeiro?",
       incentive: "Como aparece na agenda e no WhatsApp.",
       validate: validateFields(["name"]),
       content: (
@@ -399,7 +405,7 @@ export default function Barbeiros() {
               <FormItem>
                 <FormLabel className="sr-only">Nome do barbeiro</FormLabel>
                 <FormControl>
-                  <Input placeholder="Nome completo" autoFocus className="h-12 text-base" {...field} />
+                  <Input placeholder="Nome completo" aria-label="Nome do barbeiro" autoFocus className="h-12 text-base" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -409,118 +415,135 @@ export default function Barbeiros() {
       ),
     },
     {
-      id: "contato",
-      question: "Como falar com ele?",
+      id: "telefone",
+      question: "Qual o telefone dele?",
       incentive: "Opcional. Usado para avisos e contato rápido.",
       optional: true,
       onSkip: () => {
         form.setValue("phone", "");
-        form.setValue("email", "");
-        form.clearErrors(["phone", "email"]);
+        form.clearErrors(["phone"]);
       },
-      validate: validateFields(["phone", "email"]),
+      validate: validateFields(["phone"]),
       content: (
         <Form {...form}>
-          <div className="space-y-4">
-            <FormField
-              control={form.control}
-              name="phone"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Telefone</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="tel"
-                      inputMode="tel"
-                      autoFocus
-                      className="h-12 text-base"
-                      placeholder="(11) 99999-9999"
-                      value={formatPhoneBR(field.value ?? "")}
-                      onChange={(e) => field.onChange(parsePhoneBR(e.target.value).slice(0, 11))}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>E-mail</FormLabel>
-                  <FormControl>
-                    <Input type="email" placeholder="email@exemplo.com" className="h-12 text-base" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
+          <FormField
+            control={form.control}
+            name="phone"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Telefone</FormLabel>
+                <FormControl>
+                  <Input
+                    type="tel"
+                    inputMode="tel"
+                    aria-label="Telefone"
+                    autoFocus
+                    className="h-12 text-base"
+                    placeholder="(11) 99999-9999"
+                    value={formatPhoneBR(field.value ?? "")}
+                    onChange={(e) => field.onChange(parsePhoneBR(e.target.value).slice(0, 11))}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </Form>
       ),
     },
     {
-      id: "comissao-horario",
-      question: "Comissão e horário de trabalho",
-      incentive: "Define quanto ele recebe e quando aparece na agenda.",
-      validate: validateFields(["commission_percentage", "status", "schedule"]),
+      id: "email",
+      question: "Qual o e-mail dele?",
+      incentive: "Opcional.",
+      optional: true,
+      onSkip: () => {
+        form.setValue("email", "");
+        form.clearErrors(["email"]);
+      },
+      validate: validateFields(["email"]),
       content: (
         <Form {...form}>
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="commission_percentage"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Comissão (%)</FormLabel>
-                    <FormControl>
-                      <Input type="number" inputMode="numeric" min={0} max={100} className="h-12" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Status</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                      <FormControl>
-                        <SelectTrigger className="h-12">
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="active">Ativo</SelectItem>
-                        <SelectItem value="inactive">Inativo</SelectItem>
-                        <SelectItem value="break">Intervalo</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-            {scheduleEditor}
-            <StepSummary
-              items={[
-                { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), hidden: !shouldAskBarbershop(selectedScope, profile) },
-                { label: "Nome", value: watched.name },
-                { label: "Telefone", value: watched.phone ? formatPhoneBR(watched.phone) : "", hidden: !watched.phone },
-                { label: "E-mail", value: watched.email, hidden: !watched.email },
-                { label: "Comissão", value: `${watched.commission_percentage ?? 0}%` },
-                { label: "Status", value: statusLabels[watched.status] ?? watched.status },
-                { label: "Horário", value: formatSchedule(watched.schedule) },
-              ]}
-            />
-          </div>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">E-mail</FormLabel>
+                <FormControl>
+                  <Input type="email" placeholder="email@exemplo.com" aria-label="E-mail" autoFocus className="h-12 text-base" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </Form>
       ),
     },
+    {
+      id: "comissao",
+      question: "Qual a comissão dele?",
+      incentive: "Percentual sobre os serviços (0 a 100).",
+      validate: validateFields(["commission_percentage"]),
+      content: (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="commission_percentage"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Comissão (%)</FormLabel>
+                <FormControl>
+                  <Input type="number" inputMode="numeric" min={0} max={100} aria-label="Comissão (%)" autoFocus className="h-12 text-base" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+    {
+      id: "horario",
+      question: "Em quais horários ele trabalha?",
+      incentive: "Define quando ele aparece na agenda.",
+      validate: validateFields(["schedule"]),
+      content: <Form {...form}>{scheduleEditor}</Form>,
+    },
+    {
+      id: "status",
+      question: "Como está o status dele?",
+      incentive: "Barbeiros inativos não recebem novos agendamentos.",
+      validate: validateFields(["status"]),
+      content: (
+        <div role="radiogroup" aria-label="Status" className="space-y-2">
+          <StepChoiceCard
+            selected={watched.status === "active"}
+            onSelect={() => form.setValue("status", "active", { shouldDirty: true })}
+            title="Ativo"
+          />
+          <StepChoiceCard
+            selected={watched.status === "break"}
+            onSelect={() => form.setValue("status", "break", { shouldDirty: true })}
+            title="Intervalo"
+          />
+          <StepChoiceCard
+            selected={watched.status === "inactive"}
+            onSelect={() => form.setValue("status", "inactive", { shouldDirty: true })}
+            title="Inativo"
+          />
+        </div>
+      ),
+    },
+  ];
+
+  const barberReviewItems: StepReviewItem[] = [
+    { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), stepId: "filial", hidden: !askBarbershop },
+    { label: "Nome", value: watched.name, stepId: "nome" },
+    { label: "Telefone", value: watched.phone ? formatPhoneBR(watched.phone) : "", stepId: "telefone" },
+    { label: "E-mail", value: watched.email, stepId: "email" },
+    { label: "Comissão", value: `${watched.commission_percentage ?? 0}%`, stepId: "comissao" },
+    { label: "Horário", value: formatSchedule(watched.schedule), stepId: "horario" },
+    { label: "Status", value: statusLabels[watched.status] ?? watched.status, stepId: "status" },
   ];
 
   return (
@@ -670,7 +693,7 @@ export default function Barbeiros() {
       </div>
 
       <EntityFormDialog
-        open={formOpen && !!editingBarber}
+        open={formOpen && !!editingBarber && !isMobile}
         onOpenChange={setFormOpen}
         title="Editar Barbeiro"
         description="Altere os dados do barbeiro."
@@ -795,10 +818,24 @@ export default function Barbeiros() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         title="Novo barbeiro"
-        steps={createSteps}
+        steps={barberSteps}
+        reviewItems={barberReviewItems}
         onSubmit={onCreateSubmit}
         submitLabel="Cadastrar barbeiro"
         submitting={createMutation.isPending}
+      />
+
+      {/* Mobile: edição no "Confere?" com ajuste campo a campo (desktop segue no formulário completo). */}
+      <StepFlowDialog
+        open={formOpen && !!editingBarber && isMobile}
+        onOpenChange={setFormOpen}
+        mode="edit"
+        title="Editar barbeiro"
+        steps={barberSteps}
+        reviewItems={barberReviewItems}
+        onSubmit={() => form.handleSubmit(onSubmit)()}
+        submitLabel="Salvar"
+        submitting={updateMutation.isPending}
       />
 
       {deleteTarget && (

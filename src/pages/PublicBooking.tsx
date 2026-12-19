@@ -446,7 +446,7 @@ export default function PublicBooking() {
             setCancelOpen(open);
             if (!open) cancelMutation.reset();
           }}>
-          <DialogContent className="border-white/10 bg-[#14141c] text-white">
+          <DialogContent className="border-white/10 bg-[#14141c] text-white" handleClassName="bg-white/30">
             <DialogHeader>
               <DialogTitle>Cancelar este horário?</DialogTitle>
               <DialogDescription className="text-white/60">Você ainda pode remarcar num melhor horário.</DialogDescription>

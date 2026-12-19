@@ -293,7 +293,7 @@ export function IncidentReportModal({
 
   return (
     <Dialog open={open} onOpenChange={(v) => (!v ? handleClose() : undefined)}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Reportar problema da IA</DialogTitle>
           <DialogDescription>
