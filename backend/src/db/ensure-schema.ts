@@ -456,5 +456,82 @@ export async function ensureCriticalSchema(): Promise<void> {
        END $$`,
     )
     .catch(() => {});
+
+  // Gestão de prêmios de fidelidade e atribuições manuais/automáticas (20261219160000_loyalty_rewards_management.sql)
+  await pool
+    .query(
+      `CREATE TABLE IF NOT EXISTS public.loyalty_rewards (
+         id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+         barbershop_id UUID NOT NULL REFERENCES public.barbershops(id) ON DELETE CASCADE,
+         name TEXT NOT NULL,
+         description TEXT,
+         points_required INTEGER CHECK (points_required IS NULL OR points_required >= 0),
+         reward_type TEXT NOT NULL DEFAULT 'custom' CHECK (reward_type IN ('service_free', 'discount_percent', 'discount_fixed', 'custom')),
+         discount_value NUMERIC(10, 2) CHECK (discount_value IS NULL OR discount_value >= 0),
+         service_id UUID REFERENCES public.services(id) ON DELETE SET NULL,
+         active BOOLEAN NOT NULL DEFAULT true,
+         created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+         updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+       )`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_loyalty_rewards_barbershop ON public.loyalty_rewards(barbershop_id)`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_loyalty_rewards_barbershop_active ON public.loyalty_rewards(barbershop_id, active)`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE TABLE IF NOT EXISTS public.client_loyalty_rewards (
+         id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+         barbershop_id UUID NOT NULL REFERENCES public.barbershops(id) ON DELETE CASCADE,
+         client_id UUID NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
+         reward_id UUID REFERENCES public.loyalty_rewards(id) ON DELETE SET NULL,
+         reward_name TEXT NOT NULL,
+         reward_type TEXT NOT NULL DEFAULT 'custom' CHECK (reward_type IN ('service_free', 'discount_percent', 'discount_fixed', 'custom')),
+         discount_value NUMERIC(10, 2) CHECK (discount_value IS NULL OR discount_value >= 0),
+         service_id UUID REFERENCES public.services(id) ON DELETE SET NULL,
+         points_spent INTEGER NOT NULL DEFAULT 0 CHECK (points_spent >= 0),
+         status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'redeemed', 'expired', 'canceled')),
+         source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'automatic')),
+         notes TEXT,
+         granted_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+         granted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+         redeemed_at TIMESTAMP WITH TIME ZONE,
+         expires_at TIMESTAMP WITH TIME ZONE,
+         updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+       )`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_client_loyalty_rewards_barbershop ON public.client_loyalty_rewards(barbershop_id)`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_client_loyalty_rewards_client ON public.client_loyalty_rewards(barbershop_id, client_id)`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_client_loyalty_rewards_status ON public.client_loyalty_rewards(barbershop_id, status)`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_client_loyalty_rewards_granted_at ON public.client_loyalty_rewards(barbershop_id, granted_at DESC)`,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS idx_client_loyalty_rewards_expiring ON public.client_loyalty_rewards(barbershop_id, expires_at) WHERE status = 'available' AND expires_at IS NOT NULL`,
+    )
+    .catch(() => {});
 }
 

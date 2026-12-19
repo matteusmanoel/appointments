@@ -441,44 +441,140 @@ export const servicesApi = {
   delete: (id: string) => api(`/api/services/${id}`, { method: "DELETE" }),
 };
 
+export type LoyaltyRewardType = "service_free" | "discount_percent" | "discount_fixed" | "custom";
+export type LoyaltyGrantStatus = "available" | "redeemed" | "expired" | "canceled";
+
+export type LoyaltyStats = {
+  clients_with_points: number;
+  points_distributed_this_month: number;
+  redemptions_this_month: number;
+  service_redemptions_this_month: number;
+  redeemed_grants_this_month: number;
+  active_rewards_count: number;
+  total_rewards_count: number;
+  available_grants_count: number;
+  total_grants_count: number;
+};
+
+export type LoyaltyServiceReward = { id: string; name: string; points_to_redeem: number };
+
+export type LoyaltyReward = {
+  id: string;
+  barbershop_id: string;
+  name: string;
+  description: string | null;
+  points_required: number | null;
+  reward_type: LoyaltyRewardType;
+  discount_value: number | null;
+  service_id: string | null;
+  service_name: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  total_grants: number;
+  available_grants: number;
+  redeemed_grants: number;
+};
+
+export type LoyaltyRewardPayload = {
+  name: string;
+  description?: string | null;
+  points_required?: number | null;
+  reward_type?: LoyaltyRewardType;
+  discount_value?: number | null;
+  service_id?: string | null;
+  active?: boolean;
+};
+
+export type LoyaltyGrant = {
+  id: string;
+  barbershop_id: string;
+  client_id: string;
+  client_name: string;
+  client_phone: string;
+  reward_id: string | null;
+  reward_name: string;
+  reward_type: LoyaltyRewardType;
+  discount_value: number | null;
+  service_id: string | null;
+  service_name: string | null;
+  points_spent: number;
+  status: LoyaltyGrantStatus;
+  source: "manual" | "automatic";
+  notes: string | null;
+  granted_by: string | null;
+  granted_at: string;
+  redeemed_at: string | null;
+  expires_at: string | null;
+};
+
+export type LoyaltyGrantPayload = {
+  client_id: string;
+  reward_id?: string | null;
+  reward_name?: string;
+  reward_type?: LoyaltyRewardType;
+  discount_value?: number | null;
+  service_id?: string | null;
+  source?: "manual" | "automatic";
+  notes?: string | null;
+  expires_at?: string | null;
+  deduct_points?: boolean;
+};
+
+export type LoyaltyRankingEntry = { id: string; name: string; phone: string; loyalty_points: number };
+
+export type LoyaltyServiceRedemption = {
+  id: string;
+  client_id: string;
+  service_id: string;
+  points_spent: number;
+  redeemed_at: string;
+  client_name: string;
+  service_name: string;
+};
+
 export const loyaltyApi = {
-  stats: () =>
-    api<{
-      clients_with_points: number;
-      points_distributed_this_month: number;
-      redemptions_this_month: number;
-    }>("/api/loyalty/stats"),
-  rewards: () =>
-    api<Array<{ id: string; name: string; points_to_redeem: number }>>("/api/loyalty/rewards"),
+  stats: () => api<LoyaltyStats>("/api/loyalty/stats"),
+  serviceRewards: () => api<LoyaltyServiceReward[]>("/api/loyalty/service-rewards"),
+  rewards: (params?: { active?: boolean }) => {
+    const q = params?.active != null ? `?active=${params.active}` : "";
+    return api<LoyaltyReward[]>(`/api/loyalty/rewards${q}`);
+  },
+  createReward: (body: LoyaltyRewardPayload) =>
+    api<LoyaltyReward>("/api/loyalty/rewards", { method: "POST", body: JSON.stringify(body) }),
+  updateReward: (id: string, body: Partial<LoyaltyRewardPayload>) =>
+    api<LoyaltyReward>(`/api/loyalty/rewards/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteReward: (id: string) =>
+    api<{ deleted: boolean; id: string }>(`/api/loyalty/rewards/${id}`, { method: "DELETE" }),
+  grants: (params?: {
+    client_id?: string;
+    status?: LoyaltyGrantStatus;
+    reward_id?: string;
+    search?: string;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    if (params?.client_id) q.set("client_id", params.client_id);
+    if (params?.status) q.set("status", params.status);
+    if (params?.reward_id) q.set("reward_id", params.reward_id);
+    if (params?.search) q.set("search", params.search);
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return api<LoyaltyGrant[]>(qs ? `/api/loyalty/grants?${qs}` : "/api/loyalty/grants");
+  },
+  createGrant: (body: LoyaltyGrantPayload) =>
+    api<LoyaltyGrant>("/api/loyalty/grants", { method: "POST", body: JSON.stringify(body) }),
+  redeemGrant: (id: string) => api<LoyaltyGrant>(`/api/loyalty/grants/${id}/redeem`, { method: "PATCH" }),
+  cancelGrant: (id: string) => api<LoyaltyGrant>(`/api/loyalty/grants/${id}/cancel`, { method: "PATCH" }),
   ranking: (limit?: number) => {
     const q = limit != null ? `?limit=${limit}` : "";
-    return api<Array<{ id: string; name: string; phone: string; loyalty_points: number }>>(
-      `/api/loyalty/ranking${q}`
-    );
+    return api<LoyaltyRankingEntry[]>(`/api/loyalty/ranking${q}`);
   },
   redeem: (body: { client_id: string; service_id: string }) =>
-    api<{
-      id: string;
-      client_id: string;
-      service_id: string;
-      points_spent: number;
-      redeemed_at: string;
-      client_name: string;
-      service_name: string;
-    }>("/api/loyalty/redeem", { method: "POST", body: JSON.stringify(body) }),
+    api<LoyaltyServiceRedemption>("/api/loyalty/redeem", { method: "POST", body: JSON.stringify(body) }),
   redemptions: (limit?: number) => {
     const q = limit != null ? `?limit=${limit}` : "";
-    return api<
-      Array<{
-        id: string;
-        client_id: string;
-        service_id: string;
-        points_spent: number;
-        redeemed_at: string;
-        client_name: string;
-        service_name: string;
-      }>
-    >(`/api/loyalty/redemptions${q}`);
+    return api<LoyaltyServiceRedemption[]>(`/api/loyalty/redemptions${q}`);
   },
 };
 
