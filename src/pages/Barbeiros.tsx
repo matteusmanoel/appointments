@@ -14,7 +14,12 @@ import {
   ConfirmDialog,
   EntityActionsMenu,
   EntityFormDialog,
+  StepChoiceCard,
+  StepFlowDialog,
+  StepSummary,
+  type StepFlowStep,
 } from "@/components/shared";
+import { getBarbershopName, getDefaultBarbershopId, shouldAskBarbershop } from "@/lib/barbershop";
 import { toastError, withToast } from "@/lib/toast-helpers";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -111,6 +116,7 @@ export default function Barbeiros() {
   const queryClient = useQueryClient();
   const { profile, selectedScope } = useAuth();
   const [formOpen, setFormOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editingBarber, setEditingBarber] = useState<Barber | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Barber | null>(null);
   useMobilePageTitle("Barbeiros");
@@ -140,7 +146,7 @@ export default function Barbeiros() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["barbers"] });
-      setFormOpen(false);
+      setCreateOpen(false);
     },
   });
 
@@ -177,6 +183,7 @@ export default function Barbeiros() {
 
   const openCreate = () => {
     setEditingBarber(null);
+    setFormOpen(false);
     form.reset({
       name: "",
       phone: "",
@@ -184,9 +191,12 @@ export default function Barbeiros() {
       status: "active",
       commission_percentage: 40,
       schedule: { ...defaultSchedule },
-      barbershop_id: "",
+      barbershop_id: getDefaultBarbershopId(
+        selectedScope === "__all__" ? "__all__" : profile?.barbershop_id,
+        profile,
+      ),
     });
-    setFormOpen(true);
+    setCreateOpen(true);
   };
 
   const parseSchedule = (s: unknown): ScheduleRecord => {
@@ -226,34 +236,51 @@ export default function Barbeiros() {
   };
 
   const onSubmit = async (values: BarberFormValues) => {
-    if (editingBarber) {
-      await withToast(
-        updateMutation.mutateAsync({
-          id: editingBarber.id,
-          body: {
-            name: values.name,
-            phone: values.phone || undefined,
-            email: values.email || undefined,
-            status: values.status,
-            commission_percentage: values.commission_percentage,
-            schedule: values.schedule,
-          },
-        }),
-        {
-          successMessage: "Barbeiro atualizado.",
-          errorMessage: "Erro ao atualizar barbeiro.",
+    if (!editingBarber) return;
+    await withToast(
+      updateMutation.mutateAsync({
+        id: editingBarber.id,
+        body: {
+          name: values.name,
+          phone: values.phone || undefined,
+          email: values.email || undefined,
+          status: values.status,
+          commission_percentage: values.commission_percentage,
+          schedule: values.schedule,
         },
-      );
-    } else {
-      if (selectedScope === "__all__" && !values.barbershop_id) {
-        form.setError("barbershop_id", { message: "Selecione a filial." });
-        return;
-      }
-      await withToast(createMutation.mutateAsync(values), {
-        successMessage: "Barbeiro criado.",
-        errorMessage: "Erro ao criar barbeiro.",
-      });
+      }),
+      {
+        successMessage: "Barbeiro atualizado.",
+        errorMessage: "Erro ao atualizar barbeiro.",
+      },
+    );
+  };
+
+  const onCreateSubmit = async () => {
+    const ok = await form.trigger();
+    if (!ok) {
+      toastError("Revise os dados do barbeiro.");
+      return;
     }
+    const values = form.getValues();
+    if (selectedScope === "__all__" && !values.barbershop_id) {
+      form.setError("barbershop_id", { message: "Selecione a filial." });
+      return;
+    }
+    await withToast(createMutation.mutateAsync(values), {
+      successMessage: "Barbeiro criado.",
+      errorMessage: "Erro ao criar barbeiro.",
+    });
+  };
+
+  const validateFields = (fields: (keyof BarberFormValues)[]) => async () => {
+    const ok = await form.trigger(fields);
+    if (ok) return null;
+    for (const f of fields) {
+      const msg = form.formState.errors[f]?.message;
+      if (typeof msg === "string" && msg) return msg;
+    }
+    return "Revise os dados.";
   };
 
   const handleDelete = async () => {
@@ -266,6 +293,235 @@ export default function Barbeiros() {
   };
 
   const schedule = form.watch("schedule") ?? defaultSchedule;
+
+  const scheduleEditor = (
+        <div className="space-y-3">
+          <FormLabel>
+            Horário de trabalho <span className="text-destructive">*</span>
+          </FormLabel>
+          <div className="space-y-0 rounded-lg border p-3 min-w-0">
+            {DAYS.map((d) => (
+              <div
+                key={d.key}
+                className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-border py-2 last:border-0"
+              >
+                <Checkbox
+                  className="border-green-600 data-[state=checked]:bg-green-600 data-[state=checked]:text-white shrink-0"
+                  checked={schedule[d.key] !== null}
+                  onCheckedChange={(checked) => {
+                    form.setValue("schedule", {
+                      ...form.getValues("schedule"),
+                      [d.key]: checked
+                        ? { start: "09:00", end: "18:00" }
+                        : null,
+                    });
+                  }}
+                />
+                <span className="text-sm w-20 shrink-0">{d.label}</span>
+                {schedule[d.key] !== null ? (
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-0 sm:flex-nowrap">
+                    <Input
+                      type="time"
+                      className="h-8 min-w-0 flex-1 sm:w-28 sm:flex-none sm:min-w-[7rem]"
+                      value={schedule[d.key]?.start ?? "09:00"}
+                      onChange={(e) =>
+                        form.setValue("schedule", {
+                          ...form.getValues("schedule"),
+                          [d.key]: {
+                            start: e.target.value,
+                            end: schedule[d.key]?.end ?? "18:00",
+                          },
+                        })
+                      }
+                    />
+                    <span className="shrink-0 text-muted-foreground whitespace-nowrap">
+                      até
+                    </span>
+                    <Input
+                      type="time"
+                      className="h-8 min-w-0 flex-1 sm:w-28 sm:flex-none sm:min-w-[7rem]"
+                      value={schedule[d.key]?.end ?? "18:00"}
+                      onChange={(e) =>
+                        form.setValue("schedule", {
+                          ...form.getValues("schedule"),
+                          [d.key]: {
+                            start: schedule[d.key]?.start ?? "09:00",
+                            end: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    Fechado
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+  );
+
+  const watched = form.watch();
+  const statusLabels: Record<string, string> = { active: "Ativo", inactive: "Inativo", break: "Intervalo" };
+  const createSteps: StepFlowStep[] = [
+    {
+      id: "filial",
+      question: "Em qual filial este barbeiro trabalha?",
+      incentive: "Você pode ajustar depois.",
+      skip: !shouldAskBarbershop(selectedScope, profile),
+      validate: () => (form.getValues("barbershop_id") ? null : "Selecione a filial."),
+      content: (
+        <div role="radiogroup" className="space-y-2">
+          {(profile?.barbershops ?? []).map((b) => (
+            <StepChoiceCard
+              key={b.id}
+              selected={watched.barbershop_id === b.id}
+              onSelect={() => form.setValue("barbershop_id", b.id, { shouldDirty: true })}
+              title={b.name}
+            />
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "nome",
+      question: "Qual é o nome do barbeiro?",
+      incentive: "Como aparece na agenda e no WhatsApp.",
+      validate: validateFields(["name"]),
+      content: (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Nome do barbeiro</FormLabel>
+                <FormControl>
+                  <Input placeholder="Nome completo" autoFocus className="h-12 text-base" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+    {
+      id: "contato",
+      question: "Como falar com ele?",
+      incentive: "Opcional. Usado para avisos e contato rápido.",
+      optional: true,
+      onSkip: () => {
+        form.setValue("phone", "");
+        form.setValue("email", "");
+        form.clearErrors(["phone", "email"]);
+      },
+      validate: validateFields(["phone", "email"]),
+      content: (
+        <Form {...form}>
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="phone"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Telefone</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="tel"
+                      inputMode="tel"
+                      autoFocus
+                      className="h-12 text-base"
+                      placeholder="(11) 99999-9999"
+                      value={formatPhoneBR(field.value ?? "")}
+                      onChange={(e) => field.onChange(parsePhoneBR(e.target.value).slice(0, 11))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>E-mail</FormLabel>
+                  <FormControl>
+                    <Input type="email" placeholder="email@exemplo.com" className="h-12 text-base" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        </Form>
+      ),
+    },
+    {
+      id: "comissao-horario",
+      question: "Comissão e horário de trabalho",
+      incentive: "Define quanto ele recebe e quando aparece na agenda.",
+      validate: validateFields(["commission_percentage", "status", "schedule"]),
+      content: (
+        <Form {...form}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="commission_percentage"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Comissão (%)</FormLabel>
+                    <FormControl>
+                      <Input type="number" inputMode="numeric" min={0} max={100} className="h-12" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="status"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Status</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value ?? ""}>
+                      <FormControl>
+                        <SelectTrigger className="h-12">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="active">Ativo</SelectItem>
+                        <SelectItem value="inactive">Inativo</SelectItem>
+                        <SelectItem value="break">Intervalo</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            {scheduleEditor}
+            <StepSummary
+              items={[
+                { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), hidden: !shouldAskBarbershop(selectedScope, profile) },
+                { label: "Nome", value: watched.name },
+                { label: "Telefone", value: watched.phone ? formatPhoneBR(watched.phone) : "", hidden: !watched.phone },
+                { label: "E-mail", value: watched.email, hidden: !watched.email },
+                { label: "Comissão", value: `${watched.commission_percentage ?? 0}%` },
+                { label: "Status", value: statusLabels[watched.status] ?? watched.status },
+                { label: "Horário", value: formatSchedule(watched.schedule) },
+              ]}
+            />
+          </div>
+        </Form>
+      ),
+    },
+  ];
 
   return (
     <>
@@ -414,14 +670,10 @@ export default function Barbeiros() {
       </div>
 
       <EntityFormDialog
-        open={formOpen}
+        open={formOpen && !!editingBarber}
         onOpenChange={setFormOpen}
-        title={editingBarber ? "Editar Barbeiro" : "Novo Barbeiro"}
-        description={
-          editingBarber
-            ? "Altere os dados do barbeiro."
-            : "Preencha os dados do novo barbeiro."
-        }
+        title="Editar Barbeiro"
+        description="Altere os dados do barbeiro."
         contentClassName="sm:max-w-xl"
         footer={
           <>
@@ -430,41 +682,15 @@ export default function Barbeiros() {
             </Button>
             <Button
               onClick={form.handleSubmit(onSubmit)}
-              disabled={createMutation.isPending || updateMutation.isPending}
+              disabled={updateMutation.isPending}
             >
-              {editingBarber ? "Salvar" : "Criar"}
+              Salvar
             </Button>
           </>
         }
       >
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            {selectedScope === "__all__" && profile?.barbershops && profile.barbershops.length > 0 && !editingBarber && (
-              <FormField
-                control={form.control}
-                name="barbershop_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      Filial <span className="text-destructive">*</span>
-                    </FormLabel>
-                    <Select value={field.value || ""} onValueChange={field.onChange} required>
-                      <FormControl>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Selecione a filial" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {profile.barbershops.map((b) => (
-                          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
             <FormField
               control={form.control}
               name="name"
@@ -560,75 +786,20 @@ export default function Barbeiros() {
                 )}
               />
             </div>
-            <div className="space-y-3">
-              <FormLabel>
-                Horário de trabalho <span className="text-destructive">*</span>
-              </FormLabel>
-              <div className="space-y-0 rounded-lg border p-3 min-w-0">
-                {DAYS.map((d) => (
-                  <div
-                    key={d.key}
-                    className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-border py-2 last:border-0"
-                  >
-                    <Checkbox
-                      className="border-green-600 data-[state=checked]:bg-green-600 data-[state=checked]:text-white shrink-0"
-                      checked={schedule[d.key] !== null}
-                      onCheckedChange={(checked) => {
-                        form.setValue("schedule", {
-                          ...form.getValues("schedule"),
-                          [d.key]: checked
-                            ? { start: "09:00", end: "18:00" }
-                            : null,
-                        });
-                      }}
-                    />
-                    <span className="text-sm w-20 shrink-0">{d.label}</span>
-                    {schedule[d.key] !== null ? (
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-0 sm:flex-nowrap">
-                        <Input
-                          type="time"
-                          className="h-8 min-w-0 flex-1 sm:w-28 sm:flex-none sm:min-w-[7rem]"
-                          value={schedule[d.key]?.start ?? "09:00"}
-                          onChange={(e) =>
-                            form.setValue("schedule", {
-                              ...form.getValues("schedule"),
-                              [d.key]: {
-                                start: e.target.value,
-                                end: schedule[d.key]?.end ?? "18:00",
-                              },
-                            })
-                          }
-                        />
-                        <span className="shrink-0 text-muted-foreground whitespace-nowrap">
-                          até
-                        </span>
-                        <Input
-                          type="time"
-                          className="h-8 min-w-0 flex-1 sm:w-28 sm:flex-none sm:min-w-[7rem]"
-                          value={schedule[d.key]?.end ?? "18:00"}
-                          onChange={(e) =>
-                            form.setValue("schedule", {
-                              ...form.getValues("schedule"),
-                              [d.key]: {
-                                start: schedule[d.key]?.start ?? "09:00",
-                                end: e.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </div>
-                    ) : (
-                      <span className="text-sm text-muted-foreground">
-                        Fechado
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+            {scheduleEditor}
           </form>
         </Form>
       </EntityFormDialog>
+
+      <StepFlowDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Novo barbeiro"
+        steps={createSteps}
+        onSubmit={onCreateSubmit}
+        submitLabel="Cadastrar barbeiro"
+        submitting={createMutation.isPending}
+      />
 
       {deleteTarget && (
         <ConfirmDialog

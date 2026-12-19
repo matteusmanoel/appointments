@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   CONSENT_OPEN_EVENT,
   PRIVACY_POLICY_PATH,
@@ -12,7 +12,7 @@ import {
 
 /** Aparência única para os dois botões: Aceitar e Recusar têm o mesmo peso visual. */
 const CHOICE_BUTTON_CLASS =
-  "rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "min-h-10 rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 /**
  * Banner mínimo e acessível de consentimento (LGPD) para pixels de marketing.
@@ -26,19 +26,29 @@ export function ConsentBanner() {
   const descId = useId();
   const [open, setOpen] = useState(false);
   const [available, setAvailable] = useState(false);
+  const [details, setDetails] = useState(false);
+  const { pathname } = useLocation();
+  const inApp = pathname === "/app" || pathname.startsWith("/app/");
 
   useEffect(() => {
     setAvailable(hasPixelIds());
-    setOpen(hasPixelIds() && getConsentChoice() === null);
+    // Abre sozinho só em rotas públicas (onde rodam os pixels); em /app/* só a pedido do usuário.
+    setOpen(!inApp && hasPixelIds() && getConsentChoice() === null);
     const onOpen = () => {
       setAvailable(hasPixelIds());
       setOpen(true);
     };
     window.addEventListener(CONSENT_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(CONSENT_OPEN_EVENT, onOpen);
-  }, []);
+  }, [inApp]);
 
   if (!open) return null;
+
+  // Dentro do app, fica acima da barra inferior do celular.
+  const positionCls = inApp
+    ? "bottom-[calc(var(--mobile-bottom-nav-h)+env(safe-area-inset-bottom))] md:bottom-0"
+    : "bottom-0";
+  const wrapperCls = `fixed inset-x-0 ${positionCls} z-[80] p-2 pb-2 md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none`;
 
   if (!available) {
     return (
@@ -47,9 +57,9 @@ export function ConsentBanner() {
         aria-modal="false"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="fixed inset-x-0 bottom-0 z-[80] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none"
+        className={wrapperCls}
       >
-        <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
+        <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-3 md:p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
           <h2 id={titleId} className="text-sm font-semibold text-white">
             Preferências de cookies
           </h2>
@@ -90,13 +100,22 @@ export function ConsentBanner() {
       aria-modal="false"
       aria-labelledby={titleId}
       aria-describedby={descId}
-      className="fixed inset-x-0 bottom-0 z-[80] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none"
+      className={wrapperCls}
     >
-      <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
+      <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#121212]/95 p-3 md:p-4 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-md text-left">
         <h2 id={titleId} className="text-sm font-semibold text-white">
           Cookies e dados de marketing
         </h2>
-        <p id={descId} className="mt-2 text-sm text-white/70 leading-relaxed">
+        <p className={`mt-1 text-xs leading-snug text-white/70 md:hidden ${details ? "hidden" : ""}`}>
+          Usamos cookies da Meta e do TikTok para medir anúncios, só se você aceitar.{" "}
+          <button type="button" onClick={() => setDetails(true)} className="underline underline-offset-4 hover:text-white">
+            Detalhes
+          </button>
+        </p>
+        <p
+          id={descId}
+          className={`mt-2 max-h-[40dvh] overflow-y-auto text-sm text-white/70 leading-relaxed md:block ${details ? "block" : "hidden"}`}
+        >
           Se você aceitar, usamos cookies e identificadores da Meta e do TikTok para medir anúncios (visitas, início
           de checkout e compra). Também guardamos neste navegador, por até 90 dias, a origem do seu acesso (UTM e
           identificadores de clique) e a enviamos ao Stripe, nosso processador de pagamentos, junto com o checkout.
@@ -108,7 +127,7 @@ export function ConsentBanner() {
           </Link>
           .
         </p>
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        <div className="mt-2 grid grid-cols-2 gap-2 md:mt-4 md:flex md:flex-wrap md:items-center md:justify-end">
           <button type="button" onClick={() => choose("denied")} className={CHOICE_BUTTON_CLASS}>
             Recusar
           </button>

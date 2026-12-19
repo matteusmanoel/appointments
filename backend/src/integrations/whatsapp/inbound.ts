@@ -180,6 +180,8 @@ export async function enqueueInboundMessage(params: {
 }): Promise<void> {
   const { provider, barbershopId, text, providerEventId, payload, logPrefix } = params;
   const canonicalPhone = canonicalizeBrPhoneDigits(params.fromPhone) ?? params.fromPhone;
+  // Foto de perfil do WhatsApp: automática e não bloqueante (só busca se o cliente ainda não tem foto válida).
+  if (canonicalPhone) scheduleClientPhotoSync(barbershopId, canonicalPhone);
   if (canonicalPhone && params.pushName) {
     try {
       await rememberWhatsAppContactName(barbershopId, canonicalPhone, params.pushName);

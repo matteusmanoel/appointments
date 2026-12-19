@@ -26,11 +26,11 @@ import {
   Brain,
   Scissors,
 } from "lucide-react";
-import { clientsApi, whatsappApi, type Client, type ClientMemory } from "@/lib/api";
+import { ApiError, clientsApi, whatsappApi, type Client, type ClientMemory } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
-import { formatPhone } from "@/lib/format";
+import { formatBRL, formatPhone } from "@/lib/format";
 
 const STATUS_LABELS: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
   completed: { label: "Concluído", icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "text-success" },
@@ -321,7 +321,13 @@ function ClientIdentity({ client }: { client: Client }) {
       queryClient.invalidateQueries({ queryKey: ["clients"] });
       toastSuccess("Foto do WhatsApp atualizada.");
     },
-    onError: () => toastError("Não foi possível buscar a foto do WhatsApp."),
+    onError: (err: unknown) => {
+      const msg =
+        err instanceof ApiError && err.message.trim()
+          ? err.message
+          : "Não foi possível buscar a foto do WhatsApp.";
+      toastError(msg);
+    },
   });
 
   const savePhoto = useMutation({
@@ -388,17 +394,18 @@ function ClientIdentity({ client }: { client: Client }) {
             </Button>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="space-y-2">
           <Input
             value={photoUrl}
             onChange={(e) => setPhotoUrl(e.target.value)}
             placeholder="URL da foto"
-            className="h-8 text-xs"
+            aria-label="URL da foto"
+            className="h-9 w-full text-xs"
           />
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
-            className="shrink-0"
+            className="w-full sm:w-auto"
             disabled={savePhoto.isPending}
             onClick={() => savePhoto.mutate()}
           >
@@ -429,7 +436,7 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
         {client && (
           <>
             <SheetHeader className="pb-4 border-b border-border">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 pr-12">
                 <ClientIdentity client={client} />
                 <Button variant="outline" size="sm" className="shrink-0" onClick={() => onEdit(client)}>
                   <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
@@ -443,7 +450,7 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
                 </div>
                 <div className="text-center">
                   <p className="text-base font-semibold">
-                    R$ {Number(client.total_spent).toLocaleString("pt-BR")}
+                    {formatBRL(client.total_spent)}
                   </p>
                   <p className="text-xs text-muted-foreground">Total gasto</p>
                 </div>

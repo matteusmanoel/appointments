@@ -9,7 +9,7 @@ export function InfoHint({ text, label = "Mais informações" }: { text: string;
         <button
           type="button"
           aria-label={label}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-current opacity-60 hover:opacity-100"
+          className="relative -m-2.5 inline-flex h-10 min-h-10 w-10 min-w-10 shrink-0 items-center justify-center rounded-full text-current opacity-60 hover:opacity-100"
         >
           <Info className="h-3.5 w-3.5" />
         </button>

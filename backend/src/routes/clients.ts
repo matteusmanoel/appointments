@@ -140,7 +140,16 @@ clientsRouter.post("/", async (req: Request, res: Response): Promise<void> => {
   );
   const created = r.rows[0];
   if (firstRegistration && created && !created.photo_url) {
-    const synced = await syncClientPhotoIfMissing(barbershopId, normalizedPhone);
+    // Limite de espera: a foto nunca segura o cadastro do cliente por muito tempo.
+    let photoTimer: NodeJS.Timeout | undefined;
+    const synced = await Promise.race([
+      syncClientPhotoIfMissing(barbershopId, normalizedPhone),
+      new Promise<null>((resolve) => {
+        photoTimer = setTimeout(() => resolve(null), 10_000);
+        photoTimer.unref?.();
+      }),
+    ]);
+    if (photoTimer) clearTimeout(photoTimer);
     if (synced) created.photo_url = synced;
   }
   res.status(201).json(created);

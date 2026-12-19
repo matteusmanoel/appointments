@@ -33,17 +33,17 @@
     --primary: 239 84% 62%;
     --primary-foreground: 0 0% 100%;
 
-    /* Secondary - Cinza metálico #8C8C8C */
-    --secondary: 0 0% 55%;
-    --secondary-foreground: 0 0% 100%;
+    /* Secondary - superfície escura elevada (contraste AA com texto claro) */
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 98%;
 
     /* Muted */
     --muted: 0 0% 12%;
     --muted-foreground: 0 0% 65%;
 
-    /* Accent - Metálico para hover/destaques secundários */
-    --accent: 0 0% 55%;
-    --accent-foreground: 0 0% 100%;
+    /* Accent - hover/destaques secundários: escuro com leve matiz da marca (contraste AA) */
+    --accent: 239 20% 18%;
+    --accent-foreground: 0 0% 98%;
 
     /* Destructive */
     --destructive: 0 65% 50%;

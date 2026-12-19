@@ -33,7 +33,12 @@ import {
   ConfirmDialog,
   EntityActionsMenu,
   EntityFormDialog,
+  StepChoiceCard,
+  StepFlowDialog,
+  StepSummary,
+  type StepFlowStep,
 } from "@/components/shared";
+import { getBarbershopName, getDefaultBarbershopId, shouldAskBarbershop } from "@/lib/barbershop";
 import { toastError, withToast } from "@/lib/toast-helpers";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -139,6 +144,7 @@ export default function Clientes() {
   const [drawerClient, setDrawerClient] = useState<Client | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
 
@@ -170,7 +176,7 @@ export default function Clientes() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clients"] });
-      setFormOpen(false);
+      setCreateOpen(false);
     },
   });
 
@@ -199,8 +205,19 @@ export default function Clientes() {
 
   const openCreate = () => {
     setEditingClient(null);
-    form.reset({ name: "", phone: "", email: "", notes: "", photo_url: "", barbershop_id: "" });
-    setFormOpen(true);
+    setFormOpen(false);
+    form.reset({
+      name: "",
+      phone: "",
+      email: "",
+      notes: "",
+      photo_url: "",
+      barbershop_id: getDefaultBarbershopId(
+        selectedScope === "__all__" ? "__all__" : profile?.barbershop_id,
+        profile,
+      ),
+    });
+    setCreateOpen(true);
   };
 
   const openEdit = (client: Client) => {
@@ -220,31 +237,182 @@ export default function Clientes() {
   };
 
   const onSubmit = async (values: ClientFormValues) => {
-    if (editingClient) {
-      await withToast(
-        updateMutation.mutateAsync({
-          id: editingClient.id,
-          body: {
-            name: values.name,
-            phone: values.phone,
-            email: values.email || undefined,
-            notes: values.notes || undefined,
-            photo_url: values.photo_url?.trim() || null,
-          },
-        }),
-        { successMessage: "Cliente atualizado.", errorMessage: "Erro ao atualizar cliente." },
-      );
-    } else {
-      if (selectedScope === "__all__" && !values.barbershop_id) {
-        form.setError("barbershop_id", { message: "Selecione a filial." });
-        return;
-      }
-      await withToast(createMutation.mutateAsync(values), {
-        successMessage: "Cliente criado.",
-        errorMessage: "Erro ao criar cliente.",
-      });
-    }
+    if (!editingClient) return;
+    await withToast(
+      updateMutation.mutateAsync({
+        id: editingClient.id,
+        body: {
+          name: values.name,
+          phone: values.phone,
+          email: values.email || undefined,
+          notes: values.notes || undefined,
+          photo_url: values.photo_url?.trim() || null,
+        },
+      }),
+      { successMessage: "Cliente atualizado.", errorMessage: "Erro ao atualizar cliente." },
+    );
   };
+
+  const onCreateSubmit = async () => {
+    const ok = await form.trigger();
+    if (!ok) {
+      toastError("Revise os dados do cliente.");
+      return;
+    }
+    const values = form.getValues();
+    if (selectedScope === "__all__" && !values.barbershop_id) {
+      form.setError("barbershop_id", { message: "Selecione a filial." });
+      return;
+    }
+    await withToast(createMutation.mutateAsync(values), {
+      successMessage: "Cliente criado.",
+      errorMessage: "Erro ao criar cliente.",
+    });
+  };
+
+  const validateFields = (fields: (keyof ClientFormValues)[]) => async () => {
+    const ok = await form.trigger(fields);
+    if (ok) return null;
+    for (const f of fields) {
+      const msg = form.formState.errors[f]?.message;
+      if (typeof msg === "string" && msg) return msg;
+    }
+    return "Revise os dados.";
+  };
+
+  const watched = form.watch();
+  const createSteps: StepFlowStep[] = [
+    {
+      id: "filial",
+      question: "Em qual filial este cliente é atendido?",
+      incentive: "Você pode ajustar depois.",
+      skip: !shouldAskBarbershop(selectedScope, profile),
+      validate: () => (form.getValues("barbershop_id") ? null : "Selecione a filial."),
+      content: (
+        <div role="radiogroup" className="space-y-2">
+          {(profile?.barbershops ?? []).map((b) => (
+            <StepChoiceCard
+              key={b.id}
+              selected={watched.barbershop_id === b.id}
+              onSelect={() => form.setValue("barbershop_id", b.id, { shouldDirty: true })}
+              title={b.name}
+            />
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "nome",
+      question: "Qual é o nome do cliente?",
+      incentive: "Como aparece na agenda e no WhatsApp.",
+      validate: validateFields(["name"]),
+      content: (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Nome do cliente</FormLabel>
+                <FormControl>
+                  <Input placeholder="Nome completo" autoFocus className="h-12 text-base" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+    {
+      id: "whatsapp",
+      question: "Qual é o WhatsApp dele?",
+      incentive: "É por ele que o cliente recebe lembretes e confirmações.",
+      validate: validateFields(["phone"]),
+      content: (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="phone"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">WhatsApp</FormLabel>
+                <FormControl>
+                  <Input
+                    type="tel"
+                    inputMode="tel"
+                    autoFocus
+                    className="h-12 text-base"
+                    placeholder="+55 (45) 99999-9999"
+                    value={formatPhoneEditable(field.value)}
+                    onChange={(e) => field.onChange(parsePhoneBR(e.target.value).slice(0, 15))}
+                  />
+                </FormControl>
+                <p className="text-xs text-muted-foreground">DDI + DDD. Ex.: +55 45 99999-9999</p>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+    {
+      id: "detalhes",
+      question: "Quer adicionar mais algum detalhe?",
+      incentive: "Tudo opcional. Confira o resumo e cadastre.",
+      validate: validateFields(["email", "photo_url", "notes"]),
+      content: (
+        <Form {...form}>
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>E-mail</FormLabel>
+                  <FormControl><Input type="email" placeholder="email@exemplo.com" className="h-12" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="photo_url"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Foto (URL)</FormLabel>
+                  <FormControl><Input placeholder="https://..." className="h-12" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="notes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Observações</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="Anotações sobre o cliente" className="resize-none" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <StepSummary
+              items={[
+                { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), hidden: !shouldAskBarbershop(selectedScope, profile) },
+                { label: "Nome", value: watched.name },
+                { label: "WhatsApp", value: formatPhoneDisplay(watched.phone) },
+                { label: "E-mail", value: watched.email, hidden: !watched.email },
+                { label: "Observações", value: watched.notes, hidden: !watched.notes },
+              ]}
+            />
+          </div>
+        </Form>
+      ),
+    },
+  ];
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -525,48 +693,24 @@ export default function Clientes() {
       />
 
       <EntityFormDialog
-        open={formOpen}
+        open={formOpen && !!editingClient}
         onOpenChange={setFormOpen}
-        title={editingClient ? "Editar Cliente" : "Novo Cliente"}
-        description={editingClient ? "Altere os dados do cliente." : "Preencha os dados do novo cliente."}
+        title="Editar Cliente"
+        description="Altere os dados do cliente."
         footer={
           <>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
             <Button
               onClick={form.handleSubmit(onSubmit)}
-              disabled={createMutation.isPending || updateMutation.isPending}
+              disabled={updateMutation.isPending}
             >
-              {editingClient ? "Salvar" : "Criar"}
+              Salvar
             </Button>
           </>
         }
       >
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            {selectedScope === "__all__" && profile?.barbershops && profile.barbershops.length > 0 && !editingClient && (
-              <FormField
-                control={form.control}
-                name="barbershop_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Filial <span className="text-destructive">*</span></FormLabel>
-                    <Select value={field.value || ""} onValueChange={field.onChange} required>
-                      <FormControl>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Selecione a filial" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {profile.barbershops.map((b) => (
-                          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
             <FormField
               control={form.control}
               name="name"
@@ -637,6 +781,16 @@ export default function Clientes() {
           </form>
         </Form>
       </EntityFormDialog>
+
+      <StepFlowDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Novo cliente"
+        steps={createSteps}
+        onSubmit={onCreateSubmit}
+        submitLabel="Cadastrar cliente"
+        submitting={createMutation.isPending}
+      />
 
       {deleteTarget && (
         <ConfirmDialog

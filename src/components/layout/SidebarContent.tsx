@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -26,9 +26,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import { AccountCheckoutModal } from "@/components/CheckoutModal";
 import { isEssential } from "@/lib/plan";
-import { ThemeToggle, ConfirmDialog } from "@/components/shared";
+import { ThemeToggle } from "@/components/shared";
 import { toastError } from "@/lib/toast-helpers";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
 import { isRouteHidden } from "@/lib/feature-flags";
@@ -72,6 +71,13 @@ interface SidebarContentProps {
   /** Callback to fold/unfold the sidebar (desktop only). */
   onToggleCollapse?: () => void;
   className?: string;
+  /**
+   * Pede confirmação de logout. O ConfirmDialog vive no MainLayout (fora do MobileNavSheet)
+   * para não ser desmontado quando o menu lateral fecha.
+   */
+  onRequestLogout: () => void;
+  /** Abre o checkout/upgrade (modal montado no MainLayout pelo mesmo motivo). */
+  onRequestUpgrade: () => void;
 }
 
 export function SidebarContent({
@@ -79,6 +85,8 @@ export function SidebarContent({
   collapsed = false,
   onToggleCollapse,
   className,
+  onRequestLogout,
+  onRequestUpgrade,
 }: SidebarContentProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -96,8 +104,6 @@ export function SidebarContent({
   const barbershops = profile?.barbershops ?? [];
   const hasMultipleBarbershops = barbershops.length > 1;
   const showBarbershopSelector = barbershops.length >= 1;
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const planLabel =
     profile?.billing_plan === "premium"
       ? "Premium"
@@ -130,11 +136,6 @@ export function SidebarContent({
       ? "Todas as filiais"
       : barbershops.find((b) => b.id === profile?.barbershop_id)?.name ||
         "Unidade";
-
-  const handleLogout = () => {
-    logout();
-    navigate("/login", { replace: true });
-  };
 
   const linkProps = (href: string) => ({
     to: href,
@@ -169,7 +170,10 @@ export function SidebarContent({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setCheckoutOpen(true)}
+                  onClick={() => {
+                    onRequestUpgrade();
+                    onNavigate?.();
+                  }}
                   className="focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-0 focus:ring-offset-sidebar rounded-md"
                   aria-label="Ver plano e upgrade"
                 >
@@ -186,7 +190,10 @@ export function SidebarContent({
                     variant="outline"
                     size="sm"
                     className="h-6 px-2 text-xs"
-                    onClick={() => setCheckoutOpen(true)}
+                    onClick={() => {
+                    onRequestUpgrade();
+                    onNavigate?.();
+                  }}
                   >
                     Upgrade
                   </Button>
@@ -350,7 +357,7 @@ export function SidebarContent({
           <button
             type="button"
             onClick={() => {
-              setLogoutConfirmOpen(true);
+              onRequestLogout();
               onNavigate?.();
             }}
             className={cn(
@@ -397,21 +404,6 @@ export function SidebarContent({
           )}
         </div>
       </div>
-      <AccountCheckoutModal
-        open={checkoutOpen}
-        onOpenChange={setCheckoutOpen}
-        initialPlan="pro"
-      />
-      <ConfirmDialog
-        open={logoutConfirmOpen}
-        onOpenChange={setLogoutConfirmOpen}
-        title="Sair da conta"
-        description="Tem certeza que deseja sair? Você precisará fazer login novamente para acessar o painel."
-        confirmLabel="Sair"
-        cancelLabel="Cancelar"
-        variant="destructive"
-        onConfirm={handleLogout}
-      />
     </>
   );
 }
