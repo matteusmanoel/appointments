@@ -1175,7 +1175,7 @@ export default function Inteligencia() {
   return (
     <div className="relative mx-auto flex min-w-0 max-w-7xl flex-col gap-4 md:h-[calc(100dvh-4rem)] md:overflow-hidden">
       <div
-        className="pointer-events-none fixed inset-x-0 top-14 z-40 h-px overflow-hidden md:top-0 md:left-[calc(var(--sidebar-width)+var(--sidebar-gap))]"
+        className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+var(--safe-top))] z-40 h-px overflow-hidden md:top-0 md:left-[calc(var(--sidebar-width)+var(--sidebar-gap))]"
         aria-hidden
       >
         <div className="live-line" />

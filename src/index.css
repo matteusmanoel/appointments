@@ -153,6 +153,9 @@
   :root {
     /* Altura da MobileBottomNav (sem safe-area). FAB e paddings derivam daqui. */
     --mobile-bottom-nav-h: 3.5rem;
+    /* Safe-areas (iOS PWA standalone com status bar translúcida). Em navegador comum valem 0px. */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   html {

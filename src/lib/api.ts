@@ -16,10 +16,18 @@ export class AuthError extends Error {
 /** Erro HTTP da API com o status, para a UI decidir a mensagem (ex.: 401 de credencial vs. 5xx/rede). */
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Código de negócio devolvido pelo backend (ex.: ACCOUNT_NOT_FOUND), quando existir. */
+  code?: string;
+  /** Corpo JSON da resposta de erro, quando houver. */
+  data?: Record<string, unknown>;
+  constructor(message: string, status: number, data?: Record<string, unknown>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    if (data) {
+      this.data = data;
+      if (typeof data.code === "string") this.code = data.code;
+    }
   }
 }
 
@@ -97,7 +105,7 @@ export async function api<T>(
       window.location.href = "/login";
       throw new AuthError("Sessão expirada");
     }
-    throw new ApiError(typeof data?.error === "string" ? data.error : "E-mail ou senha incorretos", 401);
+    throw new ApiError(typeof data?.error === "string" ? data.error : "E-mail ou senha incorretos", 401, data);
   }
   if (res.status === 204) return undefined as T;
   const raw = await res.text();
@@ -112,7 +120,7 @@ export async function api<T>(
   }
   if (!res.ok) {
     // `status` permite à UI/React Query distinguir 4xx (não adianta repetir) de 5xx/rede (vale tentar de novo).
-    throw new ApiError(data?.error ?? (res.statusText || "Erro ao falar com o servidor"), res.status);
+    throw new ApiError(data?.error ?? (res.statusText || "Erro ao falar com o servidor"), res.status, isJson ? data : undefined);
   }
   // 200 que não é JSON (ex.: rewrite do SPA devolvendo index.html quando a API está fora do ar) é erro,
   // não "sucesso vazio": antes virava `{}` e quebrava as telas depois com TypeError.
@@ -688,6 +696,8 @@ export type AgentProfile = {
   signatureStyle?: "short" | "full";
 };
 
+export type PhoneAccessMode = "all" | "allowlist" | "blocklist";
+
 export type AiSettings = {
   enabled: boolean;
   timezone: string;
@@ -705,6 +715,11 @@ export type AiSettings = {
     msPerChar?: number;
     jitterMs?: number;
   } | null;
+  /** Quem a IA pode atender: todos, só os permitidos ou todos menos os bloqueados. */
+  phone_access_mode?: PhoneAccessMode;
+  /** Somente dígitos com DDI (ex.: 5545999999999). */
+  allowed_phones?: string[];
+  blocked_phones?: string[];
   updated_at: string;
 };
 

@@ -24,7 +24,7 @@ export function isSheetViewport(): boolean {
 export const SHEET_MOBILE_CLASSES = cn(
   "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:right-0",
   "max-md:translate-x-0 max-md:translate-y-0",
-  "max-md:w-full max-md:max-w-none max-md:max-h-[92dvh]",
+  "max-md:w-full max-md:max-w-none max-md:max-h-[min(92dvh,calc(100dvh-var(--safe-top,0px)-0.5rem))]",
   "max-md:rounded-t-3xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:border-t",
   "max-md:shadow-2xl",
   "max-md:data-[state=open]:slide-in-from-bottom-full max-md:data-[state=closed]:slide-out-to-bottom-full",

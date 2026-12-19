@@ -1,3 +1,4 @@
+import { AiPhoneAccessSection } from "./AiPhoneAccessSection";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -1753,6 +1754,19 @@ export function WhatsAppSetupStepper({
                         </p>
                       </CardContent>
                     </Card>
+                    {aiSettings && (
+                      <Card className="border-border/60 bg-card/50 mt-4">
+                        <CardContent className="p-4 sm:p-6">
+                          <AiPhoneAccessSection
+                            mode={aiSettings.phone_access_mode}
+                            allowedPhones={aiSettings.allowed_phones}
+                            blockedPhones={aiSettings.blocked_phones}
+                            saving={updateSettingsMutation.isPending}
+                            onChange={(v) => updateSettingsMutation.mutate(v)}
+                          />
+                        </CardContent>
+                      </Card>
+                    )}
                     {isPremium && aiSettings && (
                     <Card className="border-border/60 bg-card/50 mt-4">
                       <CardHeader className="pb-2">

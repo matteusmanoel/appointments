@@ -114,23 +114,30 @@ export function DateRangePicker({
       : formatRangeCompact(from, to, ptBR);
   }, [value, useVerboseTrigger, isMobile, mobileVariant]);
 
-  const handleSelect = React.useCallback(
-    (range: { from?: Date; to?: Date } | undefined) => {
-      if (!range) {
-        onChange(null);
-        return;
-      }
-      const from = range.from ?? null;
-      const to = range.to ?? range.from ?? null;
-      onChange({ from, to });
-      if (from && to) setOpen(false);
+  // Rascunho local: nada é aplicado até o usuário tocar em «Aplicar».
+  const [draft, setDraft] = React.useState<RangeValue>(value);
+
+  const handleOpenChange = React.useCallback(
+    (next: boolean) => {
+      if (next) setDraft(value);
+      setOpen(next);
     },
-    [onChange],
+    [value],
   );
 
-  const handleClear = React.useCallback(() => {
-    onChange(null);
-  }, [onChange]);
+  const handleSelect = React.useCallback((range: { from?: Date; to?: Date } | undefined) => {
+    setDraft(range?.from ? { from: range.from, to: range.to ?? null } : null);
+  }, []);
+
+  const handleApply = React.useCallback(() => {
+    if (!draft?.from) return;
+    onChange({ from: draft.from, to: draft.to ?? draft.from });
+    setOpen(false);
+  }, [draft, onChange]);
+
+  const handleCancel = React.useCallback(() => setOpen(false), []);
+
+  const handleClear = React.useCallback(() => setDraft(null), []);
 
   const trigger = (
     <Button
@@ -138,7 +145,7 @@ export function DateRangePicker({
       variant="outline"
       size="sm"
       disabled={disabled}
-      onClick={isMobile ? () => setOpen(true) : undefined}
+      onClick={isMobile ? () => handleOpenChange(true) : undefined}
       className={cn(
         "h-10 px-3 gap-2 justify-start",
         !value?.from && "text-muted-foreground",
@@ -150,31 +157,42 @@ export function DateRangePicker({
     </Button>
   );
 
+  const calendarClassNames = isMobile
+    ? {
+        months: "flex flex-col",
+        month: "space-y-3",
+        head_cell: "text-muted-foreground w-[min(2.75rem,calc((100vw-1.5rem)/7))] text-xs font-normal",
+        cell: "h-11 w-[min(2.75rem,calc((100vw-1.5rem)/7))] p-0 text-center text-base relative focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent",
+        day: "h-11 w-full p-0 text-base font-normal rounded-full aria-selected:opacity-100",
+        row: "flex w-full mt-1",
+      }
+    : {
+        head_cell: "text-muted-foreground w-10 text-[0.8rem] font-normal",
+        cell: "h-10 w-10 p-0 text-center text-sm relative focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent",
+        day: "h-10 w-10 p-0 text-sm font-normal rounded-full aria-selected:opacity-100",
+        row: "flex w-full mt-1",
+      };
+
   const body = (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <div className="grid flex-1 grid-cols-2 gap-1 sm:grid-cols-4">
+        <div className="flex flex-1 flex-wrap gap-1.5">
           {PRESETS.map((preset) => (
-            <Button
+            <button
               key={preset.label}
               type="button"
-              variant="ghost"
-              size="sm"
-              className="h-10 px-2 text-xs sm:h-8"
-              onClick={() => {
-                onChange(preset.getValue());
-                setOpen(false);
-              }}
+              className="h-8 rounded-full border border-border bg-transparent px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => setDraft(preset.getValue())}
             >
               {preset.label}
-            </Button>
+            </button>
           ))}
         </div>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground sm:h-8 sm:w-8"
+          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
           onClick={handleClear}
           aria-label="Limpar período"
         >
@@ -184,11 +202,21 @@ export function DateRangePicker({
       <Calendar
         mode="range"
         numberOfMonths={isMobile ? 1 : 2}
-        selected={value ?? undefined}
+        selected={draft?.from ? { from: draft.from, to: draft.to ?? undefined } : undefined}
+        defaultMonth={draft?.from ?? undefined}
         onSelect={(range) => handleSelect(range ?? undefined)}
         initialFocus
-        className={cn(isMobile && "mx-auto")}
+        className={cn(isMobile ? "mx-auto p-0" : "p-0")}
+        classNames={calendarClassNames}
       />
+      <div className="flex gap-2 border-t pt-3 sm:justify-end">
+        <Button type="button" variant="outline" className="h-11 flex-1 sm:h-9 sm:flex-none" onClick={handleCancel}>
+          Cancelar
+        </Button>
+        <Button type="button" className="h-11 flex-1 sm:h-9 sm:flex-none" disabled={!draft?.from} onClick={handleApply}>
+          Aplicar
+        </Button>
+      </div>
     </div>
   );
 
@@ -197,8 +225,8 @@ export function DateRangePicker({
     return (
       <>
         {trigger}
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent side="bottom" className="p-3 pt-10">
+        <Sheet open={open} onOpenChange={handleOpenChange}>
+          <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto p-3 pt-10">
             <SheetTitle className="sr-only">Escolher período</SheetTitle>
             <SheetDescription className="sr-only">Selecione o período ou use um atalho.</SheetDescription>
             {body}
@@ -209,7 +237,7 @@ export function DateRangePicker({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         className="w-auto max-h-[80dvh] max-w-[calc(100vw-1rem)] overflow-y-auto p-3"

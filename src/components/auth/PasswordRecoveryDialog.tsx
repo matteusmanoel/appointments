@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageCircle, Mail, ArrowLeft } from "lucide-react";
 import {
   Dialog,
@@ -41,17 +41,43 @@ export function isPlausibleBrPhone(value: string): boolean {
   return national.length === 10 || national.length === 11;
 }
 
+/** Mensagem específica por código/status do backend; cai para a mensagem do servidor e depois para uma genérica. */
+export function recoveryErrorMessage(err: unknown, via: OtpChannel): string {
+  const e = (err ?? {}) as { status?: number; code?: string; message?: string };
+  if (e.code === "ACCOUNT_NOT_FOUND" || e.status === 404) {
+    return via === "whatsapp"
+      ? "Não encontramos uma conta com esse número de WhatsApp. Confira o número ou tente recuperar pelo e-mail."
+      : "Não encontramos uma conta com esse e-mail. Confira o endereço digitado.";
+  }
+  if (e.code === "AMBIGUOUS_PHONE" || e.status === 409) {
+    return "Esse WhatsApp está vinculado a mais de uma conta. Recupere o acesso pelo e-mail da conta.";
+  }
+  if (e.code === "OTP_RATE_LIMITED" || e.status === 429) {
+    return "Muitas tentativas. Aguarde alguns minutos antes de pedir um novo código ou use o código que já enviamos.";
+  }
+  if (typeof e.message === "string" && e.message.trim() && e.status !== undefined && e.status < 500) return e.message;
+  return "Não foi possível enviar o código. Tente novamente em alguns minutos.";
+}
+
 export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", fieldClass }: Props) {
   const [step, setStep] = useState<Step>("whatsapp");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState(initialEmail);
   /** Por onde o código foi pedido (define o identificador usado na verificação). */
   const [requestedVia, setRequestedVia] = useState<OtpChannel>("whatsapp");
-  const [sentMask, setSentMask] = useState<string | null>(null);
   const [sentChannel, setSentChannel] = useState<OtpChannel>("whatsapp");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  const otpRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (step !== "code") return;
+    const t = setTimeout(() => otpRef.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [step, focusTick]);
 
   const input = fieldClass ?? "mt-1 h-14 rounded-xl border-white/15 bg-white/5 px-4 text-base text-white placeholder:text-white/30";
 
@@ -62,7 +88,7 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
     setStep("whatsapp");
     setCode("");
     setNewPassword("");
-    setSentMask(null);
+    setRequestError(null);
   };
 
   const handleClose = (o: boolean) => {
@@ -85,22 +111,24 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
       return;
     }
     setRequestedVia(via);
+    setRequestError(null);
     setLoading(true);
     try {
       const id: OtpIdentifier = via === "whatsapp" ? { phone: phone.trim() } : { email: email.trim() };
       const res = await authApi.requestOtp(id, via);
-      setSentMask(res.destination_mask);
       setSentChannel(res.channel);
+      setCode("");
       setStep("code");
-      if (res.channel === "whatsapp") {
-        toastSuccess("Se houver uma conta com esse número, enviamos um código de 6 dígitos no WhatsApp. Ele vale por 10 minutos.");
-      } else if (via === "whatsapp") {
-        toastSuccess("Se houver uma conta com esse número, enviamos um código para o e-mail cadastrado. Confira também o spam.");
-      } else {
-        toastSuccess(`Se houver uma conta, enviamos um código por e-mail${res.destination_mask ? ` para ${res.destination_mask}` : ""}. Confira também o spam.`);
-      }
+      setFocusTick((n) => n + 1);
+      toastSuccess(
+        res.channel === "whatsapp"
+          ? "Enviamos um código de 6 dígitos para o seu WhatsApp."
+          : "Enviamos um código de 6 dígitos para o seu e-mail.",
+      );
     } catch (err) {
-      toastError("Não foi possível enviar o código. Tente novamente em alguns minutos.", err);
+      const msg = recoveryErrorMessage(err, via);
+      setRequestError(msg);
+      toastError(msg);
     } finally {
       setLoading(false);
     }
@@ -164,6 +192,12 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
                 className={input}
               />
 
+              {requestError && (
+                <p role="alert" className="mt-3 text-sm text-red-400">
+                  {requestError}
+                </p>
+              )}
+
               <button type="submit" disabled={loading} className={`mt-6 flex items-center justify-center gap-2 ${primaryBtn}`}>
                 <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
                 <MessageCircle className="relative z-10 h-4 w-4" />
@@ -212,6 +246,12 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
                 className={input}
               />
 
+              {requestError && (
+                <p role="alert" className="mt-3 text-sm text-red-400">
+                  {requestError}
+                </p>
+              )}
+
               <button type="submit" disabled={loading} className={`mt-6 flex items-center justify-center gap-2 ${primaryBtn}`}>
                 <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
                 <Mail className="relative z-10 h-4 w-4" />
@@ -235,14 +275,14 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
                 </DialogTitle>
                 <DialogDescription className="text-sm text-white/55">
                   {sentChannel === "whatsapp"
-                    ? "Se houver uma conta com esse número, enviamos um código de 6 dígitos no WhatsApp. Use o botão \"Copiar código\" da mensagem."
-                    : `Enviamos um código de 6 dígitos por e-mail${sentMask && requestedVia === "email" ? ` ${sentMask}` : ""}. Confira também o spam.`}
+                    ? "Enviamos um código de 6 dígitos para o seu WhatsApp. Use o botão \"Copiar código\" da mensagem."
+                    : "Enviamos um código de 6 dígitos para o seu e-mail. Confira também o spam."}
                   {" "}Ele vale por 10 minutos.
                 </DialogDescription>
               </DialogHeader>
 
               <div className="flex justify-center">
-                <InputOTP maxLength={6} value={code} onChange={setCode} inputMode="numeric">
+                <InputOTP ref={otpRef} autoFocus maxLength={6} value={code} onChange={setCode} inputMode="numeric" autoComplete="one-time-code">
                   <InputOTPGroup>
                     <InputOTPSlot index={0} />
                     <InputOTPSlot index={1} />
@@ -253,6 +293,12 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
                   </InputOTPGroup>
                 </InputOTP>
               </div>
+
+              {requestError && (
+                <p role="alert" className="mt-3 text-center text-sm text-red-400">
+                  {requestError}
+                </p>
+              )}
 
               <div className="mt-5">
                 <Label htmlFor="rec-new-password" className="text-white/80">Nova senha</Label>
@@ -274,7 +320,11 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => requestCode(requestedVia)}
+                onClick={async () => {
+                  setCode("");
+                  await requestCode(requestedVia);
+                  setFocusTick((n) => n + 1);
+                }}
                 className="mt-3 w-full text-center text-sm text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white disabled:opacity-60"
               >
                 Reenviar código
