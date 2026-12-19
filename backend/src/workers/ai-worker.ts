@@ -22,6 +22,7 @@ import { maybeReapStuckAiJobs } from "./ai-jobs-reaper.js";
 import OpenAI from "openai";
 import { maybeAlertAiUsage, maybeAlertAiUsageLimit } from "../ai/usage-alert.js";
 import { handleHardCapTurn } from "../ai/usage-cap.js";
+import { isPhoneAllowedForAi, type PhoneAccessSettings } from "../lib/ai-phone-access.js";
 
 const WORKER_ID = `worker-${process.pid}-${Date.now()}`;
 const POLL_MS = 1500;
@@ -345,6 +346,26 @@ async function isAiEnabled(barbershopId: string): Promise<boolean> {
   return row?.enabled ?? true;
 }
 
+/**
+ * Allowlist / blocklist da IA por número (barbershop_ai_settings.phone_access_mode).
+ * Colunas ausentes (migration não aplicada) ou erro de leitura => modo "all" (comportamento atual).
+ */
+async function loadPhoneAccessSettings(barbershopId: string): Promise<PhoneAccessSettings> {
+  try {
+    const r = await pool.query<PhoneAccessSettings>(
+      `SELECT phone_access_mode, allowed_phones, blocked_phones
+       FROM public.barbershop_ai_settings WHERE barbershop_id = $1`,
+      [barbershopId]
+    );
+    return r.rows[0] ?? { phone_access_mode: "all" };
+  } catch (e) {
+    if ((e as { code?: string })?.code !== "42703") {
+      console.warn("[ai-worker] phone access settings read failed, treating as mode=all barbershopId=%s: %s", barbershopId, e instanceof Error ? e.message : e);
+    }
+    return { phone_access_mode: "all" };
+  }
+}
+
 /** User messages since last assistant reply (debounce-aware text for n8n). */
 async function getN8nUserTextAggregate(conversationId: string, fallbackText: string): Promise<string> {
   try {
@@ -463,6 +484,24 @@ async function processOneJob(): Promise<boolean> {
     if (!aiEnabled) {
       console.info("[ai-worker] jobId=%s AI is disabled, skipping silently barbershopId=%s", jobId, barbershopId);
       turnSink.outbound = { status: "ai_disabled" };
+      await updateConversationLastMessage(conversationId);
+      await markJobDone(jobId);
+      return true;
+    }
+
+    // Allowlist / blocklist: mesmo padrão de "IA desligada" — a mensagem já foi gravada na conversa,
+    // mas o agente não roda (sem OpenAI) e nada é enviado ao cliente.
+    const phoneAccess = isPhoneAllowedForAi(fromPhone ?? "", await loadPhoneAccessSettings(barbershopId));
+    if (!phoneAccess.allowed) {
+      console.info(
+        "[ai-worker] jobId=%s AI skipped by phone access control reason=%s barbershopId=%s phone=%s",
+        jobId,
+        phoneAccess.reason,
+        barbershopId,
+        maskPhone(fromPhone)
+      );
+      turnSink.outbound = { status: "phone_access_blocked" };
+      turnSink.silencedBy = phoneAccess.reason;
       await updateConversationLastMessage(conversationId);
       await markJobDone(jobId);
       return true;
