@@ -280,6 +280,8 @@ export type OnboardingDraft = {
   services: { name: string; price: number; duration_minutes: number }[];
   hours?: { days: OnboardingWeekday[]; start: string; end: string };
 };
+export type OnboardingChatMessage = { role: "user" | "assistant"; content: string };
+
 export type OnboardingChatResponse = {
   reply: string;
   draft: OnboardingDraft;
@@ -289,7 +291,13 @@ export type OnboardingChatResponse = {
 };
 
 export const onboardingApi = {
-  aiChat: (body: { message: string; draft?: OnboardingDraft; stage?: OnboardingStage }) =>
+  aiChat: (body: {
+    message: string;
+    draft?: OnboardingDraft;
+    stage?: OnboardingStage;
+    /** Últimas mensagens da conversa (até 12), sem a mensagem atual. */
+    history?: OnboardingChatMessage[];
+  }) =>
     api<OnboardingChatResponse>("/api/onboarding/ai-chat", { method: "POST", body: JSON.stringify(body) }),
   applyAiDraft: (draft: OnboardingDraft) =>
     api<{ ok: true; created: { barbers: number; services: number }; next: "connect_whatsapp" }>(
