@@ -18,6 +18,7 @@ import {
   maskEmail,
   sendOtpViaWhatsapp,
   isWhatsappOtpConfigured,
+  parseRecoveryPhone,
   OTP_TTL_MINUTES,
   OTP_MAX_ATTEMPTS,
   OTP_MAX_REQUESTS_PER_WINDOW,
@@ -284,14 +285,17 @@ authRouter.post("/reset-password", resetPasswordRateLimit, async (req: Request, 
 });
 
 // ------------------------------------------------------------------
-// OTP de recuperação de acesso: WhatsApp (principal) + e-mail (secundário).
+// OTP de recuperação de acesso: WhatsApp pelo número vinculado à conta (principal)
+// + e-mail (secundário, pelo e-mail da conta).
 // ------------------------------------------------------------------
 const otpRequestBody = z.object({
-  email: z.string().email(),
+  phone: z.string().min(1).max(25).optional(),
+  email: z.string().email().optional(),
   channel: z.enum(["whatsapp", "email"]).optional(),
 });
 const otpVerifyBody = z.object({
-  email: z.string().email(),
+  phone: z.string().min(1).max(25).optional(),
+  email: z.string().email().optional(),
   code: z.string().min(1).max(12),
   new_password: z.string().min(8, "Nova senha deve ter no mínimo 8 caracteres"),
 });
@@ -309,10 +313,52 @@ const otpVerifyRateLimit = rateLimit({
   standardHeaders: true,
 });
 
+type OtpAccount = { id: string; email: string; phone: string | null };
+
 /**
- * Pede um código OTP para recuperar o acesso. WhatsApp é o método principal; e-mail é o secundário.
- * Resposta neutra (sempre 200) para não revelar se a conta existe. Quando o código é realmente
- * enviado, devolve o canal usado e um destino mascarado para o usuário se orientar.
+ * Localiza a(s) conta(s) vinculada(s) a um número de WhatsApp.
+ * Número vinculado = profiles.phone; quando o perfil não tem telefone, vale o telefone da
+ * barbearia (barbershops.phone) para perfis admin/manager.
+ * Compara só dígitos contra as formas equivalentes (com/sem 55, com/sem nono dígito, máscara).
+ */
+async function findAccountsByLinkedPhone(keys: string[]): Promise<OtpAccount[]> {
+  if (keys.length === 0) return [];
+  const r = await pool.query<OtpAccount>(
+    `SELECT DISTINCT p.id, p.email,
+            COALESCE(NULLIF(regexp_replace(COALESCE(p.phone, ''), '\\D', '', 'g'), ''), b.phone) AS phone
+     FROM public.profiles p
+     LEFT JOIN public.barbershops b ON b.id = p.barbershop_id
+     WHERE regexp_replace(COALESCE(p.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+        OR (
+          regexp_replace(COALESCE(p.phone, ''), '\\D', '', 'g') = ''
+          AND p.role IN ('admin', 'manager')
+          AND regexp_replace(COALESCE(b.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+        )
+     LIMIT 3`,
+    [keys]
+  );
+  return r.rows;
+}
+
+async function findAccountByEmail(email: string): Promise<OtpAccount | null> {
+  const r = await pool.query<OtpAccount>(
+    `SELECT p.id, p.email, b.phone
+     FROM public.profiles p
+     LEFT JOIN public.barbershops b ON b.id = p.barbershop_id
+     WHERE LOWER(TRIM(p.email)) = $1
+     LIMIT 1`,
+    [email]
+  );
+  return r.rows[0] ?? null;
+}
+
+/**
+ * Pede um código OTP para recuperar o acesso.
+ * - WhatsApp (principal): recebe o número vinculado à conta ({ phone }), localiza a conta por ele
+ *   e envia o código de 6 dígitos (10 min) para esse número, com o botão "Copiar código".
+ * - E-mail (secundário): recebe { email, channel: "email" }.
+ * - Compatibilidade: { email } sem phone no canal WhatsApp mantém o fluxo antigo (conta pelo e-mail).
+ * Resposta neutra (sempre 200) para não revelar se a conta existe.
  */
 authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: Response): Promise<void> => {
   const parsed = otpRequestBody.safeParse(req.body);
@@ -320,23 +366,47 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
     res.status(400).json({ error: "Dados inválidos" });
     return;
   }
-  const email = parsed.data.email.trim().toLowerCase();
   const requested: OtpChannel = parsed.data.channel ?? "whatsapp";
+  const email = parsed.data.email?.trim().toLowerCase() ?? "";
+  const byPhone = requested === "whatsapp" && Boolean(parsed.data.phone);
+
+  if (requested === "email" && !email) {
+    res.status(400).json({ error: "Informe o e-mail da conta." });
+    return;
+  }
+  if (requested === "whatsapp" && !parsed.data.phone && !email) {
+    res.status(400).json({ error: "Informe o número de WhatsApp vinculado à conta." });
+    return;
+  }
+
+  let phoneInfo: ReturnType<typeof parseRecoveryPhone> | null = null;
+  if (byPhone) {
+    phoneInfo = parseRecoveryPhone(parsed.data.phone);
+    if (!phoneInfo.ok) {
+      res.status(400).json({ error: "Número inválido. Informe DDD + número, ex.: (11) 98888-7777." });
+      return;
+    }
+  }
+
   // Máscara pública idêntica para conta existente ou não (anti-enumeração): nunca revela
   // dígitos reais do telefone; o e-mail é sempre derivado do valor submetido (minúsculo).
   const publicMask = (ch: OtpChannel): string => (ch === "whatsapp" ? "+55 ••• ••••" : maskEmail(email));
   const fakeChannel: OtpChannel = requested === "whatsapp" && isWhatsappOtpConfigured() ? "whatsapp" : "email";
   const neutral = { sent: true as const, channel: fakeChannel, destination_mask: publicMask(fakeChannel) };
   try {
-    const r = await pool.query<{ id: string; phone: string | null; email: string }>(
-      `SELECT p.id, p.email, b.phone
-       FROM public.profiles p
-       LEFT JOIN public.barbershops b ON b.id = p.barbershop_id
-       WHERE LOWER(TRIM(p.email)) = $1
-       LIMIT 1`,
-      [email]
-    );
-    const row = r.rows[0];
+    let row: OtpAccount | null = null;
+    if (byPhone && phoneInfo?.ok) {
+      const matches = await findAccountsByLinkedPhone(phoneInfo.keys);
+      if (matches.length > 1) {
+        // Número vinculado a mais de uma conta: não escolhe por conta própria (neutro).
+        console.warn("[auth/otp] número vinculado a mais de uma conta; pedido ignorado");
+        res.status(200).json(neutral);
+        return;
+      }
+      row = matches[0] ?? null;
+    } else {
+      row = await findAccountByEmail(email);
+    }
     if (!row) {
       res.status(200).json(neutral);
       return;
@@ -353,7 +423,9 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
       return;
     }
 
-    const phoneDigits = (row.phone ?? "").replace(/\D/g, "");
+    // No fluxo por número, o código vai para o número informado (que é o vinculado à conta).
+    const phoneDigits =
+      byPhone && phoneInfo?.ok ? phoneInfo.sendTo : (row.phone ?? "").replace(/\D/g, "");
     const canWhatsapp = requested === "whatsapp" && isWhatsappOtpConfigured() && phoneDigits.length >= 10;
 
     const code = generateOtpCode();
@@ -410,30 +482,44 @@ authRouter.post("/otp/request", otpRequestRateLimit, async (req: Request, res: R
   }
 });
 
-/** Verifica o código OTP e troca a senha. Expiração, tentativas e hash seguro. */
+/** Verifica o código OTP e troca a senha. Aceita o número vinculado (WhatsApp) ou o e-mail (secundário). */
 authRouter.post("/otp/verify", otpVerifyRateLimit, async (req: Request, res: Response): Promise<void> => {
   const parsed = otpVerifyBody.safeParse(req.body);
-  if (!parsed.success) {
+  if (!parsed.success || (!parsed.data.phone && !parsed.data.email)) {
     res.status(400).json({ error: "Dados inválidos. Verifique o código e a nova senha (mínimo 8 caracteres)." });
     return;
   }
-  const email = parsed.data.email.trim().toLowerCase();
   const code = parsed.data.code.trim();
   if (!isValidOtpFormat(code)) {
     res.status(400).json({ error: "Código inválido. Use os 6 dígitos recebidos." });
     return;
   }
+  const invalid = { error: "Código inválido ou expirado. Peça um novo." };
+  let phoneKeys: string[] | null = null;
+  if (parsed.data.phone) {
+    const info = parseRecoveryPhone(parsed.data.phone);
+    if (!info.ok) {
+      res.status(400).json(invalid);
+      return;
+    }
+    phoneKeys = info.keys;
+  }
+  const email = parsed.data.email?.trim().toLowerCase() ?? "";
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const prof = await client.query<{ id: string }>(
-      "SELECT id FROM public.profiles WHERE LOWER(TRIM(email)) = $1 LIMIT 1",
-      [email]
-    );
-    const profileId = prof.rows[0]?.id;
+    let profileId: string | undefined;
+    if (phoneKeys) {
+      const matches = await findAccountsByLinkedPhone(phoneKeys);
+      profileId = matches.length === 1 ? matches[0].id : undefined;
+    } else {
+      const acc = await findAccountByEmail(email);
+      profileId = acc?.id;
+    }
     if (!profileId) {
       await client.query("ROLLBACK");
-      res.status(400).json({ error: "Código inválido ou expirado. Peça um novo." });
+      res.status(400).json(invalid);
       return;
     }
     const otp = await client.query<{ id: string; code_hash: string; attempts: number }>(
@@ -446,7 +532,7 @@ authRouter.post("/otp/verify", otpVerifyRateLimit, async (req: Request, res: Res
     const otpRow = otp.rows[0];
     if (!otpRow) {
       await client.query("ROLLBACK");
-      res.status(400).json({ error: "Código inválido ou expirado. Peça um novo." });
+      res.status(400).json(invalid);
       return;
     }
     if (otpRow.attempts >= OTP_MAX_ATTEMPTS) {

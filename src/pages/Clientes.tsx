@@ -35,12 +35,13 @@ import {
   EntityFormDialog,
   StepChoiceCard,
   StepFlowDialog,
-  StepSummary,
   type StepFlowStep,
+  type StepReviewItem,
 } from "@/components/shared";
 import { getBarbershopName, getDefaultBarbershopId, shouldAskBarbershop } from "@/lib/barbershop";
 import { toastError, withToast } from "@/lib/toast-helpers";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { formatPhoneDisplay, formatPhoneEditable, parsePhoneBR } from "@/lib/input-masks";
 import {
@@ -141,6 +142,7 @@ export default function Clientes() {
   const [reactivationFilter, setReactivationFilter] = useState<string>("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   useMobilePageTitle("Clientes");
+  const isMobile = useIsMobile();
   const [drawerClient, setDrawerClient] = useState<Client | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -281,12 +283,16 @@ export default function Clientes() {
   };
 
   const watched = form.watch();
-  const createSteps: StepFlowStep[] = [
+  const isEditing = !!editingClient;
+  const askBarbershop = !isEditing && shouldAskBarbershop(selectedScope, profile);
+
+  /** Etapas compartilhadas: criação (passo a passo) e edição no mobile (lápis do "Confere?"). */
+  const clientSteps: StepFlowStep[] = [
     {
       id: "filial",
       question: "Em qual filial este cliente é atendido?",
       incentive: "Você pode ajustar depois.",
-      skip: !shouldAskBarbershop(selectedScope, profile),
+      skip: !askBarbershop,
       validate: () => (form.getValues("barbershop_id") ? null : "Selecione a filial."),
       content: (
         <div role="radiogroup" className="space-y-2">
@@ -303,7 +309,7 @@ export default function Clientes() {
     },
     {
       id: "nome",
-      question: "Qual é o nome do cliente?",
+      question: "Qual o nome do cliente?",
       incentive: "Como aparece na agenda e no WhatsApp.",
       validate: validateFields(["name"]),
       content: (
@@ -315,7 +321,7 @@ export default function Clientes() {
               <FormItem>
                 <FormLabel className="sr-only">Nome do cliente</FormLabel>
                 <FormControl>
-                  <Input placeholder="Nome completo" autoFocus className="h-12 text-base" {...field} />
+                  <Input placeholder="Nome completo" aria-label="Nome do cliente" autoFocus className="h-12 text-base" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -326,7 +332,7 @@ export default function Clientes() {
     },
     {
       id: "whatsapp",
-      question: "Qual é o WhatsApp dele?",
+      question: "Qual o WhatsApp dele?",
       incentive: "É por ele que o cliente recebe lembretes e confirmações.",
       validate: validateFields(["phone"]),
       content: (
@@ -341,6 +347,7 @@ export default function Clientes() {
                   <Input
                     type="tel"
                     inputMode="tel"
+                    aria-label="WhatsApp"
                     autoFocus
                     className="h-12 text-base"
                     placeholder="+55 (45) 99999-9999"
@@ -357,61 +364,86 @@ export default function Clientes() {
       ),
     },
     {
-      id: "detalhes",
-      question: "Quer adicionar mais algum detalhe?",
-      incentive: "Tudo opcional. Confira o resumo e cadastre.",
-      validate: validateFields(["email", "photo_url", "notes"]),
+      id: "email",
+      question: "Qual o e-mail dele?",
+      incentive: "Opcional.",
+      optional: true,
+      validate: validateFields(["email"]),
       content: (
         <Form {...form}>
-          <div className="space-y-4">
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>E-mail</FormLabel>
-                  <FormControl><Input type="email" placeholder="email@exemplo.com" className="h-12" {...field} /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="photo_url"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Foto (URL)</FormLabel>
-                  <FormControl><Input placeholder="https://..." className="h-12" {...field} /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="notes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Observações</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="Anotações sobre o cliente" className="resize-none" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <StepSummary
-              items={[
-                { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), hidden: !shouldAskBarbershop(selectedScope, profile) },
-                { label: "Nome", value: watched.name },
-                { label: "WhatsApp", value: formatPhoneDisplay(watched.phone) },
-                { label: "E-mail", value: watched.email, hidden: !watched.email },
-                { label: "Observações", value: watched.notes, hidden: !watched.notes },
-              ]}
-            />
-          </div>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">E-mail</FormLabel>
+                <FormControl>
+                  <Input type="email" placeholder="email@exemplo.com" aria-label="E-mail" autoFocus className="h-12 text-base" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </Form>
       ),
     },
+    {
+      id: "foto",
+      question: "Tem uma foto dele?",
+      incentive: "Opcional. Cole o link (URL) da imagem.",
+      optional: true,
+      validate: validateFields(["photo_url"]),
+      content: (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="photo_url"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Foto (URL)</FormLabel>
+                <FormControl>
+                  <Input placeholder="https://..." aria-label="Foto (URL)" autoFocus className="h-12 text-base" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+    {
+      id: "observacoes",
+      question: "Alguma observação sobre ele?",
+      incentive: "Opcional. Anotações internas sobre o cliente.",
+      optional: true,
+      validate: validateFields(["notes"]),
+      content: (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="notes"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="sr-only">Observações</FormLabel>
+                <FormControl>
+                  <Textarea placeholder="Anotações sobre o cliente" aria-label="Observações" autoFocus className="resize-none" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </Form>
+      ),
+    },
+  ];
+
+  const clientReviewItems: StepReviewItem[] = [
+    { label: "Filial", value: getBarbershopName(profile, watched.barbershop_id), stepId: "filial", hidden: !askBarbershop },
+    { label: "Nome", value: watched.name, stepId: "nome" },
+    { label: "WhatsApp", value: formatPhoneDisplay(watched.phone), stepId: "whatsapp" },
+    { label: "E-mail", value: watched.email, stepId: "email" },
+    { label: "Foto", value: watched.photo_url, stepId: "foto" },
+    { label: "Observações", value: watched.notes, stepId: "observacoes" },
   ];
 
   const handleDelete = async () => {
@@ -693,7 +725,7 @@ export default function Clientes() {
       />
 
       <EntityFormDialog
-        open={formOpen && !!editingClient}
+        open={formOpen && !!editingClient && !isMobile}
         onOpenChange={setFormOpen}
         title="Editar Cliente"
         description="Altere os dados do cliente."
@@ -786,10 +818,24 @@ export default function Clientes() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         title="Novo cliente"
-        steps={createSteps}
+        steps={clientSteps}
+        reviewItems={clientReviewItems}
         onSubmit={onCreateSubmit}
         submitLabel="Cadastrar cliente"
         submitting={createMutation.isPending}
+      />
+
+      {/* Mobile: edição no "Confere?" com ajuste campo a campo (desktop segue no formulário completo). */}
+      <StepFlowDialog
+        open={formOpen && !!editingClient && isMobile}
+        onOpenChange={setFormOpen}
+        mode="edit"
+        title="Editar cliente"
+        steps={clientSteps}
+        reviewItems={clientReviewItems}
+        onSubmit={() => form.handleSubmit(onSubmit)()}
+        submitLabel="Salvar"
+        submitting={updateMutation.isPending}
       />
 
       {deleteTarget && (

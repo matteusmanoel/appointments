@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PasswordRecoveryDialog } from "./PasswordRecoveryDialog";
+import { PasswordRecoveryDialog, isPlausibleBrPhone } from "./PasswordRecoveryDialog";
 
 const requestOtp = vi.fn();
 const verifyOtp = vi.fn();
@@ -32,30 +32,69 @@ describe("PasswordRecoveryDialog", () => {
     verifyOtp.mockReset();
   });
 
-  it("WhatsApp é o método principal e avança para a tela de código", async () => {
-    requestOtp.mockResolvedValue({ sent: true, channel: "whatsapp", destination_mask: "+55 ••• ••2998" });
-    render(
-      <PasswordRecoveryDialog open onOpenChange={() => {}} initialEmail="dono@example.com" />,
-    );
+  it("pede o número de WhatsApp vinculado à conta (input tel) e explica o código de 6 dígitos válido por 10 minutos", () => {
+    render(<PasswordRecoveryDialog open onOpenChange={() => {}} />);
+    const input = screen.getByLabelText("WhatsApp vinculado à conta") as HTMLInputElement;
+    expect(input.type).toBe("tel");
+    expect(input.getAttribute("inputmode")).toBe("tel");
+    expect(screen.getByText(/número de WhatsApp vinculado à sua conta/)).toBeInTheDocument();
+    expect(screen.getByText(/código de 6 dígitos no WhatsApp, válido por 10 minutos/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("E-mail da conta")).not.toBeInTheDocument();
+  });
 
-    expect(screen.getByText("Receber código no WhatsApp")).toBeInTheDocument();
+  it("WhatsApp: envia o número com máscara, avança para o código e verifica pelo mesmo número", async () => {
+    requestOtp.mockResolvedValue({ sent: true, channel: "whatsapp", destination_mask: "+55 ••• ••••" });
+    verifyOtp.mockResolvedValue(undefined);
+    render(<PasswordRecoveryDialog open onOpenChange={() => {}} />);
+
+    fireEvent.change(screen.getByLabelText("WhatsApp vinculado à conta"), { target: { value: "45988432998" } });
+    expect((screen.getByLabelText("WhatsApp vinculado à conta") as HTMLInputElement).value).toBe("(45) 98843-2998");
     fireEvent.click(screen.getByText("Receber código no WhatsApp"));
 
     await waitFor(() => {
-      expect(requestOtp).toHaveBeenCalledWith("dono@example.com", "whatsapp");
+      expect(requestOtp).toHaveBeenCalledWith({ phone: "(45) 98843-2998" }, "whatsapp");
       expect(screen.getByText("Digite o código")).toBeInTheDocument();
     });
-    expect(screen.getByText(/no WhatsApp/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Código"), { target: { value: "449195" } });
+    fireEvent.change(screen.getByLabelText("Nova senha"), { target: { value: "novaSenha123" } });
+    fireEvent.click(screen.getByText("Salvar nova senha"));
+    await waitFor(() => {
+      expect(verifyOtp).toHaveBeenCalledWith({ phone: "(45) 98843-2998" }, "449195", "novaSenha123");
+    });
   });
 
-  it("permite escolher e-mail como método secundário", async () => {
+  it("não chama a API com número incompleto", async () => {
+    render(<PasswordRecoveryDialog open onOpenChange={() => {}} />);
+    fireEvent.change(screen.getByLabelText("WhatsApp vinculado à conta"), { target: { value: "4599" } });
+    fireEvent.click(screen.getByText("Receber código no WhatsApp"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requestOtp).not.toHaveBeenCalled();
+  });
+
+  it("permite escolher e-mail como método secundário e verifica pelo e-mail", async () => {
     requestOtp.mockResolvedValue({ sent: true, channel: "email", destination_mask: "d••@example.com" });
+    verifyOtp.mockResolvedValue(undefined);
     render(<PasswordRecoveryDialog open onOpenChange={() => {}} initialEmail="dono@example.com" />);
 
     fireEvent.click(screen.getByText("Receber por e-mail"));
+    fireEvent.click(screen.getByText("Enviar código por e-mail"));
     await waitFor(() => {
-      expect(requestOtp).toHaveBeenCalledWith("dono@example.com", "email");
+      expect(requestOtp).toHaveBeenCalledWith({ email: "dono@example.com" }, "email");
       expect(screen.getByText(/por e-mail/)).toBeInTheDocument();
     });
+    fireEvent.change(screen.getByLabelText("Código"), { target: { value: "123456" } });
+    fireEvent.change(screen.getByLabelText("Nova senha"), { target: { value: "novaSenha123" } });
+    fireEvent.click(screen.getByText("Salvar nova senha"));
+    await waitFor(() => {
+      expect(verifyOtp).toHaveBeenCalledWith({ email: "dono@example.com" }, "123456", "novaSenha123");
+    });
+  });
+
+  it("isPlausibleBrPhone aceita com/sem 55 e com/sem nono dígito", () => {
+    expect(isPlausibleBrPhone("(45) 98843-2998")).toBe(true);
+    expect(isPlausibleBrPhone("+55 45 98843-2998")).toBe(true);
+    expect(isPlausibleBrPhone("4588432998")).toBe(true);
+    expect(isPlausibleBrPhone("4599")).toBe(false);
   });
 });

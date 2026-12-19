@@ -35,8 +35,8 @@ export function WhatsAppSetupStepperModal({
           "flex flex-col gap-0 p-0 overflow-hidden",
           "max-w-[calc(100vw-1.5rem)] sm:max-w-[min(94vw,1000px)]",
           "w-full sm:w-[min(94vw,1000px)]",
-          "h-[min(92vh,860px)] sm:h-[min(94vh,880px)]",
-          "rounded-2xl border border-border/80 shadow-elevated",
+          "max-md:h-[92dvh] max-md:pb-0 md:h-[min(94vh,880px)]",
+          "border border-border/80 shadow-elevated",
           "bg-background"
         )}
         aria-describedby={undefined}

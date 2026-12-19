@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { SupportContactLine } from "@/components/SupportContact";
-import { authApi, type OtpChannel } from "@/lib/api";
+import { authApi, type OtpChannel, type OtpIdentifier } from "@/lib/api";
+import { formatPhoneAsTyped } from "@/lib/input-masks";
 import { toastError, toastSuccess } from "@/lib/toast-helpers";
 
 const dialogClass =
@@ -21,7 +22,10 @@ const dialogClass =
 const primaryBtn =
   "lp-shimmer relative w-full overflow-hidden rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-[0_0_28px_hsl(239_84%_62%/0.55),0_0_0_1px_hsl(270_80%_72%/0.95)] disabled:cursor-not-allowed disabled:opacity-60";
 
-type Step = "method" | "code";
+const secondaryBtn =
+  "mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-3 text-sm font-medium text-white/70 transition-all hover:border-white/30 hover:bg-white/5 hover:text-white disabled:opacity-60";
+
+type Step = "whatsapp" | "email" | "code";
 
 interface Props {
   open: boolean;
@@ -30,10 +34,19 @@ interface Props {
   fieldClass?: string;
 }
 
+/** Validação leve no cliente: DDD + número (10 ou 11 dígitos), com ou sem DDI 55. O backend valida de novo. */
+export function isPlausibleBrPhone(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  const national = (digits.length === 12 || digits.length === 13) && digits.startsWith("55") ? digits.slice(2) : digits;
+  return national.length === 10 || national.length === 11;
+}
+
 export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", fieldClass }: Props) {
-  const [step, setStep] = useState<Step>("method");
+  const [step, setStep] = useState<Step>("whatsapp");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState(initialEmail);
-  const [channel, setChannel] = useState<OtpChannel>("whatsapp");
+  /** Por onde o código foi pedido (define o identificador usado na verificação). */
+  const [requestedVia, setRequestedVia] = useState<OtpChannel>("whatsapp");
   const [sentMask, setSentMask] = useState<string | null>(null);
   const [sentChannel, setSentChannel] = useState<OtpChannel>("whatsapp");
   const [code, setCode] = useState("");
@@ -42,8 +55,11 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
 
   const input = fieldClass ?? "mt-1 h-14 rounded-xl border-white/15 bg-white/5 px-4 text-base text-white placeholder:text-white/30";
 
+  const identifier = (): OtpIdentifier =>
+    requestedVia === "whatsapp" ? { phone: phone.trim() } : { email: email.trim() };
+
   const reset = () => {
-    setStep("method");
+    setStep("whatsapp");
     setCode("");
     setNewPassword("");
     setSentMask(null);
@@ -54,21 +70,32 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
     onOpenChange(o);
   };
 
-  const requestCode = async (ch: OtpChannel) => {
-    const trimmed = email.trim();
-    if (!trimmed) {
+  const requestCode = async (via: OtpChannel) => {
+    if (via === "whatsapp") {
+      if (!phone.trim()) {
+        toastError("Informe o número de WhatsApp vinculado à conta.");
+        return;
+      }
+      if (!isPlausibleBrPhone(phone)) {
+        toastError("Número inválido. Informe DDD + número, ex.: (11) 98888-7777.");
+        return;
+      }
+    } else if (!email.trim()) {
       toastError("Informe o e-mail da conta.");
       return;
     }
-    setChannel(ch);
+    setRequestedVia(via);
     setLoading(true);
     try {
-      const res = await authApi.requestOtp(trimmed, ch);
+      const id: OtpIdentifier = via === "whatsapp" ? { phone: phone.trim() } : { email: email.trim() };
+      const res = await authApi.requestOtp(id, via);
       setSentMask(res.destination_mask);
       setSentChannel(res.channel);
       setStep("code");
       if (res.channel === "whatsapp") {
-        toastSuccess(`Código enviado no WhatsApp${res.destination_mask ? ` ${res.destination_mask}` : ""}. Confira suas mensagens.`);
+        toastSuccess("Se houver uma conta com esse número, enviamos um código de 6 dígitos no WhatsApp. Ele vale por 10 minutos.");
+      } else if (via === "whatsapp") {
+        toastSuccess("Se houver uma conta com esse número, enviamos um código para o e-mail cadastrado. Confira também o spam.");
       } else {
         toastSuccess(`Se houver uma conta, enviamos um código por e-mail${res.destination_mask ? ` para ${res.destination_mask}` : ""}. Confira também o spam.`);
       }
@@ -91,7 +118,7 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
     }
     setLoading(true);
     try {
-      await authApi.verifyOtp(email.trim(), code, newPassword);
+      await authApi.verifyOtp(identifier(), code, newPassword);
       toastSuccess("Senha redefinida. Entre com a nova senha.");
       handleClose(false);
     } catch (err) {
@@ -107,14 +134,69 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
         <div className="px-6 pb-6 pt-6">
           <img src="/navalhia-logo-header.png" alt="" className="mb-5 h-8 w-auto object-contain" aria-hidden />
 
-          {step === "method" ? (
-            <>
+          {step === "whatsapp" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void requestCode("whatsapp");
+              }}
+            >
               <DialogHeader className="mb-5 space-y-2 text-left">
                 <DialogTitle className="font-display text-2xl font-bold leading-tight text-white">
                   Recuperar acesso
                 </DialogTitle>
                 <DialogDescription className="text-sm text-white/55">
-                  Receba um código no seu <strong className="text-white/80">WhatsApp</strong> para definir uma nova senha. Preferir e-mail? Dá também.
+                  Informe o <strong className="text-white/80">número de WhatsApp vinculado à sua conta</strong>. Enviaremos um
+                  código de 6 dígitos no WhatsApp, válido por 10 minutos.
+                </DialogDescription>
+              </DialogHeader>
+
+              <Label htmlFor="rec-phone" className="text-white/80">WhatsApp vinculado à conta</Label>
+              <Input
+                id="rec-phone"
+                type="tel"
+                inputMode="tel"
+                value={phone}
+                onChange={(e) => setPhone(formatPhoneAsTyped(e.target.value))}
+                placeholder="(11) 98888-7777"
+                autoComplete="tel"
+                maxLength={20}
+                className={input}
+              />
+
+              <button type="submit" disabled={loading} className={`mt-6 flex items-center justify-center gap-2 ${primaryBtn}`}>
+                <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
+                <MessageCircle className="relative z-10 h-4 w-4" />
+                <span className="relative z-10">{loading ? "Enviando..." : "Receber código no WhatsApp"}</span>
+              </button>
+
+              <button type="button" disabled={loading} onClick={() => setStep("email")} className={secondaryBtn}>
+                <Mail className="h-4 w-4" />
+                Receber por e-mail
+              </button>
+
+              <SupportContactLine className="mt-5 text-xs text-white/45" />
+            </form>
+          ) : step === "email" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void requestCode("email");
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setStep("whatsapp")}
+                className="mb-3 inline-flex items-center gap-1 text-sm text-white/55 hover:text-white"
+              >
+                <ArrowLeft className="h-4 w-4" /> Usar WhatsApp
+              </button>
+              <DialogHeader className="mb-5 space-y-2 text-left">
+                <DialogTitle className="font-display text-2xl font-bold leading-tight text-white">
+                  Receber por e-mail
+                </DialogTitle>
+                <DialogDescription className="text-sm text-white/55">
+                  Informe o e-mail da conta. Enviaremos um código de 6 dígitos, válido por 10 minutos.
                 </DialogDescription>
               </DialogHeader>
 
@@ -122,6 +204,7 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
               <Input
                 id="rec-email"
                 type="email"
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="seu@email.com"
@@ -129,29 +212,14 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
                 className={input}
               />
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => requestCode("whatsapp")}
-                className={`mt-6 flex items-center justify-center gap-2 ${primaryBtn}`}
-              >
+              <button type="submit" disabled={loading} className={`mt-6 flex items-center justify-center gap-2 ${primaryBtn}`}>
                 <span className="absolute inset-0 bg-gradient-to-r from-primary to-violet-500" />
-                <MessageCircle className="relative z-10 h-4 w-4" />
-                <span className="relative z-10">{loading && channel === "whatsapp" ? "Enviando..." : "Receber código no WhatsApp"}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => requestCode("email")}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-3 text-sm font-medium text-white/70 transition-all hover:border-white/30 hover:bg-white/5 hover:text-white disabled:opacity-60"
-              >
-                <Mail className="h-4 w-4" />
-                {loading && channel === "email" ? "Enviando..." : "Receber por e-mail"}
+                <Mail className="relative z-10 h-4 w-4" />
+                <span className="relative z-10">{loading ? "Enviando..." : "Enviar código por e-mail"}</span>
               </button>
 
               <SupportContactLine className="mt-5 text-xs text-white/45" />
-            </>
+            </form>
           ) : (
             <form onSubmit={verify}>
               <button
@@ -159,15 +227,17 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
                 onClick={reset}
                 className="mb-3 inline-flex items-center gap-1 text-sm text-white/55 hover:text-white"
               >
-                <ArrowLeft className="h-4 w-4" /> Trocar método
+                <ArrowLeft className="h-4 w-4" /> Voltar
               </button>
               <DialogHeader className="mb-5 space-y-2 text-left">
                 <DialogTitle className="font-display text-2xl font-bold leading-tight text-white">
                   Digite o código
                 </DialogTitle>
                 <DialogDescription className="text-sm text-white/55">
-                  Enviamos um código de 6 dígitos {sentChannel === "whatsapp" ? "no WhatsApp" : "por e-mail"}
-                  {sentMask ? ` ${sentMask}` : ""}. Ele vale por 10 minutos.
+                  {sentChannel === "whatsapp"
+                    ? "Se houver uma conta com esse número, enviamos um código de 6 dígitos no WhatsApp. Use o botão \"Copiar código\" da mensagem."
+                    : `Enviamos um código de 6 dígitos por e-mail${sentMask && requestedVia === "email" ? ` ${sentMask}` : ""}. Confira também o spam.`}
+                  {" "}Ele vale por 10 minutos.
                 </DialogDescription>
               </DialogHeader>
 
@@ -204,7 +274,7 @@ export function PasswordRecoveryDialog({ open, onOpenChange, initialEmail = "", 
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => requestCode(sentChannel)}
+                onClick={() => requestCode(requestedVia)}
                 className="mt-3 w-full text-center text-sm text-white/55 underline decoration-white/20 underline-offset-4 hover:text-white disabled:opacity-60"
               >
                 Reenviar código
