@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { config } from "../config.js";
-import { sendText } from "../integrations/uazapi/client.js";
+import { sendText, sendMenu } from "../integrations/uazapi/client.js";
+import { brPhoneMatchKeys, canonicalizeBrPhoneDigits, normalizeDigits } from "./phone-match.js";
+import { parsePublicPhone } from "./phone-validate.js";
 
 /** OTP de 6 dígitos, expiração curta e limite de tentativas. */
 export const OTP_LENGTH = 6;
@@ -62,14 +64,43 @@ export function maskEmail(email: string): string {
 
 export type OtpTemplateInput = { code: string; ttlMinutes?: number };
 
-/** Mensagem enviada ao WhatsApp com o código (pt-BR, sem termos proibidos). */
+/**
+ * Mensagem enviada ao WhatsApp com o código. Texto exato pedido pelo produto (nada além disso):
+ * "Seu código de verificação é 449195, válido por 10 minutos. Para sua segurança, não o compartilhe."
+ */
 export function buildOtpMessage({ code, ttlMinutes = OTP_TTL_MINUTES }: OtpTemplateInput): string {
-  return (
-    `*NavalhIA* — recuperação de acesso\n\n` +
-    `Seu código é *${code}*.\n` +
-    `Ele vale por ${ttlMinutes} minutos. Não compartilhe com ninguém.\n\n` +
-    `Se você não pediu, ignore esta mensagem.`
-  );
+  return `Seu código de verificação é ${code}, válido por ${ttlMinutes} minutos. Para sua segurança, não o compartilhe.`;
+}
+
+/** Rótulo do botão interativo que copia o código. */
+export const OTP_COPY_BUTTON_LABEL = "Copiar código";
+
+/**
+ * Botão de cópia da Uazapi v2 (POST /send/menu, type "button"): "texto|copy:valor".
+ * Mesmo formato já usado no botão "Copiar chave" do PIX e documentado em
+ * https://docs.uazapi.com/reference/sendMenu.md ("texto|copy:código").
+ */
+export function otpCopyChoice(code: string): string {
+  return `${OTP_COPY_BUTTON_LABEL}|copy:${code}`;
+}
+
+export type ParsedRecoveryPhone =
+  | { ok: true; digits: string; keys: string[]; sendTo: string }
+  | { ok: false; reason: string };
+
+/**
+ * Valida e normaliza o número informado na recuperação de senha.
+ * Aceita máscara, com ou sem DDI 55 e com ou sem nono dígito.
+ * - `keys`: formas equivalentes (brPhoneMatchKeys) para achar a conta no banco;
+ * - `sendTo`: número canônico com 55 para enviar pela Uazapi.
+ */
+export function parseRecoveryPhone(raw: unknown): ParsedRecoveryPhone {
+  const parsed = parsePublicPhone(raw);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason };
+  const digits = normalizeDigits(parsed.digits);
+  const keys = brPhoneMatchKeys(digits);
+  const sendTo = canonicalizeBrPhoneDigits(digits) ?? digits;
+  return { ok: true, digits, keys, sendTo };
 }
 
 /** True quando a instância Uazapi de OTP está configurada por env (sem revelar o token). */
@@ -77,17 +108,39 @@ export function isWhatsappOtpConfigured(): boolean {
   return Boolean(config.uazapiOtpInstanceToken && config.uazapiBaseUrl);
 }
 
+export type OtpWhatsappDelivery = "button" | "text";
+
 /**
  * Envia o OTP pelo WhatsApp via instância Uazapi dedicada (token lido só de env).
- * Lança se a instância não estiver configurada — o chamador decide o fallback por e-mail.
+ * Tenta primeiro a mensagem exata com o botão "Copiar código" (POST /send/menu).
+ * Se o endpoint de botão falhar, envia a mesma mensagem exata como texto simples (POST /send/text).
+ * Lança se a instância não estiver configurada ou se os dois envios falharem — o chamador decide o fallback.
+ * Nunca registra o código OTP em log.
  */
-export async function sendOtpViaWhatsapp(phone: string, code: string): Promise<void> {
+export async function sendOtpViaWhatsapp(phone: string, code: string): Promise<OtpWhatsappDelivery> {
   if (!isWhatsappOtpConfigured()) {
     throw new Error("WhatsApp OTP instance not configured");
   }
+  const text = buildOtpMessage({ code });
+  const number = canonicalizeBrPhoneDigits(phone) ?? phone;
+  try {
+    await sendMenu({
+      token: config.uazapiOtpInstanceToken,
+      number,
+      text,
+      choices: [otpCopyChoice(code)],
+    });
+    return "button";
+  } catch (err) {
+    console.warn(
+      "[auth/otp] botão \"Copiar código\" recusado pela Uazapi, enviando texto simples:",
+      err instanceof Error ? err.message : "failed",
+    );
+  }
   await sendText({
     token: config.uazapiOtpInstanceToken,
-    number: phone,
-    text: buildOtpMessage({ code }),
+    number,
+    text,
   });
+  return "text";
 }
