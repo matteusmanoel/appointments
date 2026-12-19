@@ -17,6 +17,7 @@ export type ReactivationSuggestion = {
   phone: string;
   reason: ReactivationReason;
   detail: string;
+  photoUrl: string | null;
 };
 
 export type QueuedReactivation = {
@@ -26,6 +27,7 @@ export type QueuedReactivation = {
   phone: string | null;
   reason: string;
   runAfter: Date;
+  photoUrl: string | null;
 };
 
 const REASONS = new Set<string>(["waitlist_missed", "no_visit", "birthday", "talked_without_booking"]);
@@ -52,12 +54,13 @@ export async function listReactivationSuggestions(
     phone: string;
     reason: string;
     detail: string;
+    photo_url: string | null;
   }>(
     `WITH today AS (
        SELECT (now() AT TIME ZONE $2)::date AS d
      ),
      base AS (
-       SELECT c.id, c.name, c.phone, c.birth_date,
+       SELECT c.id, c.name, c.phone, c.birth_date, c.photo_url,
               regexp_replace(c.phone, '[^0-9]', '', 'g') AS digits
        FROM public.clients c
        CROSS JOIN today t
@@ -81,18 +84,20 @@ export async function listReactivationSuggestions(
        WHERE ac.barbershop_id = $1 AND ac.last_message_at IS NOT NULL
        GROUP BY ac.external_thread_id
      ),
+     -- Telefones (só dígitos) com horário da fila já vencido: calculado uma vez, não por cliente.
+     missed_waitlist AS (
+       SELECT DISTINCT regexp_replace(w.client_phone, '[^0-9]', '', 'g') AS digits
+       FROM public.appointment_waitlist w
+       WHERE w.barbershop_id = $1
+         AND w.status IN ('active', 'notified')
+         AND w.desired_time IS NOT NULL
+         AND ((w.desired_date + w.desired_time) AT TIME ZONE $2) < now()
+     ),
      candidates AS (
-       SELECT b.id, b.name, b.phone, 'waitlist_missed'::text AS reason, ''::text AS detail, 1 AS prio
+       SELECT b.id, b.name, b.phone, b.photo_url, 'waitlist_missed'::text AS reason, ''::text AS detail, 1 AS prio
        FROM base b
-       CROSS JOIN today t
-       WHERE EXISTS (
-         SELECT 1 FROM public.appointment_waitlist w
-         WHERE w.barbershop_id = $1
-           AND w.status IN ('active', 'notified')
-           AND w.desired_time IS NOT NULL
-           AND regexp_replace(w.client_phone, '[^0-9]', '', 'g') = b.digits
-           AND ((w.desired_date + w.desired_time) AT TIME ZONE $2) < now()
-       )
+       JOIN missed_waitlist mw ON mw.digits = b.digits
+       WHERE true
        AND NOT EXISTS (
          SELECT 1 FROM public.appointments a
          WHERE a.barbershop_id = $1
@@ -103,7 +108,7 @@ export async function listReactivationSuggestions(
 
        UNION ALL
 
-       SELECT b.id, b.name, b.phone, 'no_visit', v.days::text, 2
+       SELECT b.id, b.name, b.phone, b.photo_url, 'no_visit', v.days::text, 2
        FROM base b
        CROSS JOIN today t
        JOIN last_visit lv ON lv.client_id = b.id
@@ -111,7 +116,7 @@ export async function listReactivationSuggestions(
 
        UNION ALL
 
-       SELECT b.id, b.name, b.phone, 'birthday', '', 3
+       SELECT b.id, b.name, b.phone, b.photo_url, 'birthday', '', 3
        FROM base b
        CROSS JOIN today t
        WHERE b.birth_date IS NOT NULL
@@ -120,7 +125,7 @@ export async function listReactivationSuggestions(
 
        UNION ALL
 
-       SELECT b.id, b.name, b.phone, 'talked_without_booking', '', 4
+       SELECT b.id, b.name, b.phone, b.photo_url, 'talked_without_booking', '', 4
        FROM base b
        CROSS JOIN today t
        JOIN last_talk lt ON lt.digits = b.digits
@@ -133,7 +138,7 @@ export async function listReactivationSuggestions(
              AND a.scheduled_date >= (lt.at AT TIME ZONE $2)::date
          )
      )
-     SELECT DISTINCT ON (id) id, name, phone, reason, detail
+     SELECT DISTINCT ON (id) id, name, phone, photo_url, reason, detail
      FROM candidates
      ORDER BY id, prio`,
     [barbershopId, tz, visitDays],
@@ -145,6 +150,7 @@ export async function listReactivationSuggestions(
       phone: row.phone,
       reason: asReason(row.reason),
       detail: row.detail ?? "",
+      photoUrl: row.photo_url ?? null,
     }))
     .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "pt-BR"));
 }
@@ -207,13 +213,15 @@ export async function listQueuedReactivation(barbershopId: string): Promise<Queu
     phone: string | null;
     reason: string | null;
     run_after: Date;
+    photo_url: string | null;
   }>(
     `SELECT m.id,
             m.payload_json->>'client_id' AS client_id,
             c.name,
             COALESCE(c.phone, m.to_phone) AS phone,
             m.payload_json->>'reason' AS reason,
-            m.run_after
+            m.run_after,
+            c.photo_url
      FROM public.scheduled_messages m
      LEFT JOIN public.clients c
        ON c.id = NULLIF(m.payload_json->>'client_id', '')::uuid
@@ -229,6 +237,7 @@ export async function listQueuedReactivation(barbershopId: string): Promise<Queu
     phone: row.phone,
     reason: row.reason ?? "",
     runAfter: row.run_after,
+    photoUrl: row.photo_url ?? null,
   }));
 }
 

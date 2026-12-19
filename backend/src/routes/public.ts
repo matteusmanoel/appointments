@@ -392,7 +392,7 @@ publicRouter.get("/:slug/barbers", async (req: Request, res: Response): Promise<
     return;
   }
   const r = await pool.query(
-    `SELECT id, name, status, schedule
+    `SELECT id, name, status, schedule, photo_url
      FROM public.barbers WHERE barbershop_id = $1 AND status IN ('active', 'break') ORDER BY name`,
     [barbershopId]
   );

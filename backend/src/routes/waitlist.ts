@@ -13,6 +13,7 @@ import {
 } from "../agenda/waitlist-dispatch.js";
 import { checkDispatchGate } from "../outbound/dispatch-gate.js";
 import { DAILY_CAP_REACHED_MESSAGE, dispatchWaitMessage } from "../outbound/dispatch-policy.js";
+import { clientByPhoneLateralSql } from "../lib/client-photo-match-sql.js";
 
 export const waitlistRouter = Router();
 waitlistRouter.use(requireJwt);
@@ -26,10 +27,12 @@ waitlistRouter.get("/", async (req: Request, res: Response): Promise<void> => {
             w.desired_time::text AS desired_time,
             w.service_id, w.barber_id, w.status, w.notes, w.created_at,
             s.name AS service_name, s.duration_minutes,
-            b.name AS barber_name
+            b.name AS barber_name, b.photo_url AS barber_photo_url,
+            cl.id AS client_id, cl.photo_url AS client_photo_url
      FROM public.appointment_waitlist w
      LEFT JOIN public.services s ON s.id = w.service_id
      LEFT JOIN public.barbers b ON b.id = w.barber_id
+     ${clientByPhoneLateralSql("w.barbershop_id", "w.client_phone")}
      WHERE w.barbershop_id = $1 AND w.status IN ('active', 'notified')
      ORDER BY w.desired_date ASC, w.desired_time ASC NULLS LAST, w.created_at ASC`,
     [barbershopId],

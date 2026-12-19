@@ -100,8 +100,8 @@ appointmentsRouter.get("/", async (req: Request, res: Response): Promise<void> =
     SELECT a.id, a.barbershop_id, a.client_id, a.barber_id, a.service_id, a.scheduled_date::text AS scheduled_date, a.scheduled_time,
            a.duration_minutes, a.price, a.commission_amount, a.status, a.notes, a.created_at, a.updated_at,
            a.completed_time, a.completed_at,
-           c.name AS client_name, c.phone AS client_phone,
-           b.name AS barber_name,
+           c.name AS client_name, c.phone AS client_phone, c.photo_url AS client_photo_url,
+           b.name AS barber_name, b.photo_url AS barber_photo_url,
            ${isAll ? "bs.name AS barbershop_name," : ""}
            (SELECT COALESCE(array_agg(aps.service_id ORDER BY aps.position), ARRAY[]::uuid[]) FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS service_ids,
            (SELECT COALESCE(array_agg(COALESCE(aps.service_name, s.name) ORDER BY aps.position), ARRAY[]::text[]) FROM public.appointment_services aps LEFT JOIN public.services s ON s.id = aps.service_id WHERE aps.appointment_id = a.id) AS service_names
@@ -332,7 +332,7 @@ appointmentsRouter.post("/", async (req: Request, res: Response): Promise<void> 
 appointmentsRouter.get("/:id", async (req: Request, res: Response): Promise<void> => {
   const barbershopId = getBarbershopId(req);
   const r = await pool.query(
-    `SELECT a.*, a.completed_time, a.completed_at, c.name AS client_name, c.phone AS client_phone, b.name AS barber_name,
+    `SELECT a.*, a.completed_time, a.completed_at, c.name AS client_name, c.phone AS client_phone, c.photo_url AS client_photo_url, b.name AS barber_name, b.photo_url AS barber_photo_url,
             (SELECT COALESCE(array_agg(aps.service_id ORDER BY aps.position), ARRAY[]::uuid[]) FROM public.appointment_services aps WHERE aps.appointment_id = a.id) AS service_ids,
             (SELECT COALESCE(array_agg(COALESCE(aps.service_name, s2.name) ORDER BY aps.position), ARRAY[]::text[]) FROM public.appointment_services aps LEFT JOIN public.services s2 ON s2.id = aps.service_id WHERE aps.appointment_id = a.id) AS service_names
      FROM public.appointments a

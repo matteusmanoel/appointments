@@ -1,3 +1,4 @@
+import { clientByPhoneLateralSql } from "../lib/client-photo-match-sql.js";
 import { Router, Request, Response } from "express";
 import { pool } from "../db.js";
 import { requireJwt, getBarbershopScope } from "../middleware/auth.js";
@@ -202,6 +203,7 @@ reportsRouter.get("/agenda-activity", async (req: Request, res: Response): Promi
       created_at: string;
       conversation_id: string | null;
       barber_name: string | null;
+      barber_photo_url: string | null;
       service_names: string | null;
       last_client_message: string | null;
       wap_contact_name: string | null;
@@ -213,7 +215,7 @@ reportsRouter.get("/agenda-activity", async (req: Request, res: Response): Promi
               aa.client_phone,
               aa.scheduled_date::text, aa.scheduled_time::text,
               aa.summary, aa.created_at::text, aa.conversation_id,
-              b.name AS barber_name,
+              b.name AS barber_name, b.photo_url AS barber_photo_url,
               COALESCE(
                 (SELECT string_agg(COALESCE(aps.service_name, s.name), ', ' ORDER BY aps.position)
                  FROM public.appointment_services aps
@@ -238,21 +240,7 @@ reportsRouter.get("/agenda-activity", async (req: Request, res: Response): Promi
          ORDER BY m.created_at DESC
          LIMIT 1
        ) last_msg ON true
-       LEFT JOIN LATERAL (
-         SELECT c.name, c.whatsapp_contact_name, c.name_confirmed, c.photo_url
-         FROM public.clients c
-         WHERE c.barbershop_id = aa.barbershop_id
-           AND aa.client_phone IS NOT NULL
-           AND regexp_replace(c.phone, '[^0-9]', '', 'g') = ANY (ARRAY[
-             regexp_replace(aa.client_phone, '[^0-9]', '', 'g'),
-             CASE
-               WHEN regexp_replace(aa.client_phone, '[^0-9]', '', 'g') LIKE '55%'
-                 THEN substring(regexp_replace(aa.client_phone, '[^0-9]', '', 'g') FROM 3)
-               ELSE '55' || regexp_replace(aa.client_phone, '[^0-9]', '', 'g')
-             END
-           ])
-         LIMIT 1
-       ) cl ON true
+       ${clientByPhoneLateralSql("aa.barbershop_id", "aa.client_phone")}
        WHERE aa.barbershop_id = ANY($1::uuid[])
        ORDER BY aa.created_at DESC
        LIMIT $2`,
@@ -271,6 +259,7 @@ reportsRouter.get("/agenda-activity", async (req: Request, res: Response): Promi
         created_at: row.created_at,
         conversation_id: row.conversation_id,
         barber_name: row.barber_name,
+        barber_photo_url: row.barber_photo_url,
         service_names: row.service_names,
         last_client_message: row.last_client_message,
         wap_contact_name: row.wap_contact_name,
