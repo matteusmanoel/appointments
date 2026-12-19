@@ -11,6 +11,7 @@ import {
   draftSchema,
   emptyDraft,
   llmTurn,
+  sanitizeHistory,
   stageSchema,
   toBusinessHours,
   type ChatClient,
@@ -21,6 +22,16 @@ const chatBody = z.object({
   message: z.string().max(1000),
   draft: draftSchema.optional(),
   stage: stageSchema.optional(),
+  // Histórico recente opcional (retrocompatível). Itens além dos limites são truncados, não rejeitados.
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string(),
+      }),
+    )
+    .max(200)
+    .optional(),
 });
 const applyBody = z.object({ draft: draftSchema });
 
@@ -48,7 +59,7 @@ onboardingRouter.post("/ai-chat", aiChatRateLimit, async (req: Request, res: Res
   const stage = parsed.data.stage ?? "whatsapp";
   if (config.openaiApiKey) {
     const client = new OpenAI({ apiKey: config.openaiApiKey, timeout: 15000 }) as unknown as ChatClient;
-    res.json(await llmTurn(client, draft, stage, parsed.data.message));
+    res.json(await llmTurn(client, draft, stage, parsed.data.message, sanitizeHistory(parsed.data.history)));
     return;
   }
   res.json({ ...deterministicTurn(draft, stage, parsed.data.message), mode: "guided" });
