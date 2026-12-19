@@ -385,14 +385,31 @@ export const barbershopsApi = {
   },
 };
 
+export type BarberListItem = {
+  id: string;
+  barbershop_id?: string;
+  barbershop_name?: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  status: string;
+  commission_percentage: number;
+  schedule?: unknown;
+  photo_url?: string | null;
+};
+
+/** Corpo aceito por POST /api/{clients|barbers}/:id/photo. */
+export type PhotoUploadBody = {
+  image_base64: string;
+  content_type?: "image/jpeg" | "image/png" | "image/webp";
+};
+
 export const barbersApi = {
   list: () => {
     const q = new URLSearchParams();
     if (getBarbershopScope() === "__all__") q.set("barbershop_id", "__all__");
     const qs = q.toString();
-    return api<Array<{ id: string; barbershop_id?: string; barbershop_name?: string; name: string; phone?: string; email?: string; status: string; commission_percentage: number; schedule?: unknown }>>(
-      qs ? `/api/barbers?${qs}` : "/api/barbers"
-    );
+    return api<BarberListItem[]>(qs ? `/api/barbers?${qs}` : "/api/barbers");
   },
   get: (id: string) => api(`/api/barbers/${id}`),
   create: (body: { name: string; phone?: string; email?: string; status?: string; commission_percentage?: number; schedule?: unknown; barbershop_id?: string }) =>
@@ -400,6 +417,15 @@ export const barbersApi = {
   update: (id: string, body: Record<string, unknown>) =>
     api(`/api/barbers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   delete: (id: string) => api(`/api/barbers/${id}`, { method: "DELETE" }),
+  uploadPhoto: (id: string, body: PhotoUploadBody) =>
+    api<{ photo_url: string }>(`/api/barbers/${id}/photo`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      timeoutMs: 30_000,
+    }),
+  deletePhoto: (id: string) => api<{ photo_url: null }>(`/api/barbers/${id}/photo`, { method: "DELETE" }),
+  syncPhoto: (id: string) =>
+    api<{ photo_url: string }>(`/api/barbers/${id}/sync-photo`, { method: "POST", timeoutMs: 30_000 }),
 };
 
 export const servicesApi = {
@@ -637,6 +663,7 @@ export type ClientAppointment = {
   barbershop_id: string;
   barber_id: string | null;
   barber_name: string | null;
+  barber_photo_url?: string | null;
   scheduled_date: string;
   scheduled_time: string;
   status: string;
@@ -667,6 +694,13 @@ export const clientsApi = {
   updateMemory: (id: string, body: { notes_safe: string | null }) =>
     api<ClientMemory>(`/api/clients/${id}/memory`, { method: "PATCH", body: JSON.stringify(body) }),
   getMemoryByPhone: (phone: string) => api<ClientMemory | null>(`/api/clients/by-phone/${encodeURIComponent(phone)}/memory`),
+  uploadPhoto: (id: string, body: PhotoUploadBody) =>
+    api<{ photo_url: string }>(`/api/clients/${id}/photo`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      timeoutMs: 30_000,
+    }),
+  deletePhoto: (id: string) => api<{ photo_url: null }>(`/api/clients/${id}/photo`, { method: "DELETE" }),
 };
 
 export type ApiKeyItem = { id: string; name: string; last_used_at: string | null; created_at: string; revoked: boolean };
@@ -707,7 +741,9 @@ export const integrationsApi = {
       run_after: string;
       last_error?: string;
       created_at: string;
+      client_id?: string | null;
       client_name?: string;
+      client_photo_url?: string | null;
       service_names?: string;
       appt_date?: string;
       appt_time?: string;
@@ -1244,6 +1280,7 @@ export const reportsApi = {
         wap_contact_name: string | null;
         name_confirmed: boolean | null;
         client_photo_url: string | null;
+        barber_photo_url?: string | null;
       }>;
     }>(`/api/reports/agenda-activity?${q.toString()}`);
   },
@@ -1271,7 +1308,7 @@ export const publicApi = {
       `/api/public/${encodeURIComponent(slug)}/services`
     ),
   getBarbers: (slug: string) =>
-    api<Array<{ id: string; name: string; status: string; schedule?: Record<string, { start?: string; end?: string } | null> | null }>>(`/api/public/${encodeURIComponent(slug)}/barbers`),
+    api<Array<{ id: string; name: string; status: string; photo_url?: string | null; schedule?: Record<string, { start?: string; end?: string } | null> | null }>>(`/api/public/${encodeURIComponent(slug)}/barbers`),
   getAvailability: (slug: string, date: string) =>
     api<Array<{ barber_id: string; scheduled_time: string; duration_minutes: number }>>(
       `/api/public/${encodeURIComponent(slug)}/availability?date=${encodeURIComponent(date)}`
@@ -1336,7 +1373,9 @@ export type AppointmentListItem = {
   status: string;
   client_name: string;
   client_phone: string;
+  client_photo_url?: string | null;
   barber_name: string;
+  barber_photo_url?: string | null;
   service_name: string;
   service_ids?: string[];
   service_names?: string[];
@@ -1385,7 +1424,10 @@ export const appointmentsApi = {
 
 export type WaitlistEntry = {
   id: string;
+  client_id?: string | null;
   client_name: string | null;
+  client_photo_url?: string | null;
+  barber_photo_url?: string | null;
   client_phone: string;
   desired_date: string;
   desired_time: string | null;
@@ -1414,6 +1456,7 @@ export type ReactivationSuggestion = {
   phone: string;
   reason: "waitlist_missed" | "no_visit" | "birthday" | "talked_without_booking";
   detail: string;
+  client_photo_url?: string | null;
 };
 
 export type QueuedReactivation = {
@@ -1423,6 +1466,7 @@ export type QueuedReactivation = {
   phone: string | null;
   reason: string;
   run_after: string;
+  client_photo_url?: string | null;
 };
 
 export type DaySummary = {

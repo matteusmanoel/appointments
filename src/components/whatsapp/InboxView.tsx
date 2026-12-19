@@ -892,7 +892,7 @@ export function InboxView({ isActive, whatsappConnected }: InboxViewProps) {
       <div className="h-full rounded-xl border border-border/60 bg-card/40 p-6 text-sm text-muted-foreground flex flex-col items-center justify-center gap-3">
         <p>Conecte um número de WhatsApp para usar o atendimento aqui.</p>
         <Button variant="outline" size="sm" asChild>
-          <Link to="/app/integracoes">Configurar conexão</Link>
+          <Link to="/app/configuracoes?secao=whatsapp">Configurar conexão</Link>
         </Button>
       </div>
     );
@@ -1049,7 +1049,7 @@ export function InboxView({ isActive, whatsappConnected }: InboxViewProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild>
-                <Link to="/app/integracoes">Configurar conexão</Link>
+                <Link to="/app/configuracoes?secao=whatsapp">Configurar conexão</Link>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setShowInbox((v) => !v)}>
                 {showInbox
@@ -1327,7 +1327,7 @@ export function InboxView({ isActive, whatsappConnected }: InboxViewProps) {
                         intro + transcript,
                       );
                       navigate(
-                        "/app/integracoes?step=preview&openDiagnostic=1",
+                        "/app/configuracoes?secao=whatsapp&step=preview&openDiagnostic=1",
                       );
                     }}
                   >

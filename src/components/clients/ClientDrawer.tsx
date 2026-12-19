@@ -31,6 +31,8 @@ import { ConfirmNameSheet } from "./ConfirmNameSheet";
 import { getValidWhatsappName } from "./whatsapp-name";
 import { cn } from "@/lib/utils";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
+import { PhotoEditor } from "@/components/PhotoEditor";
+import { EntityAvatar } from "@/components/EntityAvatar";
 import { formatBRL, formatPhone } from "@/lib/format";
 
 const STATUS_LABELS: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
@@ -304,44 +306,54 @@ interface ClientDrawerProps {
 
 function ClientIdentity({ client }: { client: Client }) {
   const queryClient = useQueryClient();
-  const [photoUrl, setPhotoUrl] = useState(client.photo_url ?? "");
   const [confirmed, setConfirmed] = useState(client.name_confirmed !== false);
 
   useEffect(() => {
-    setPhotoUrl(client.photo_url ?? "");
     setConfirmed(client.name_confirmed !== false);
-  }, [client.id, client.photo_url, client.name_confirmed]);
+  }, [client.id, client.name_confirmed]);
 
   const whatsappName = getValidWhatsappName(client.whatsapp_contact_name);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const displayName =
     !confirmed && whatsappName ? whatsappName : client.name;
 
-  const syncPhoto = useMutation({
-    mutationFn: () => whatsappApi.syncContactPhoto(client.phone),
-    onSuccess: (data) => {
-      setPhotoUrl(data.photo_url);
-      queryClient.invalidateQueries({ queryKey: ["clients"] });
-      toastSuccess("Foto do WhatsApp atualizada.");
-    },
-    onError: (err: unknown) => {
-      const msg =
-        err instanceof ApiError && err.message.trim()
-          ? err.message
-          : "Não foi possível buscar a foto do WhatsApp.";
-      toastError(msg);
-    },
-  });
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["clients"] });
+    queryClient.invalidateQueries({ queryKey: ["client", client.id] });
+  };
 
   return (
     <div className="flex items-start gap-3 min-w-0">
-      <div className="w-16 h-16 rounded-full bg-primary/10 overflow-hidden flex items-center justify-center shrink-0">
-        {photoUrl ? (
-          <img src={photoUrl} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <User className="w-7 h-7 text-primary" />
-        )}
-      </div>
+      <PhotoEditor
+        name={displayName}
+        photoUrl={client.photo_url}
+        size="lg"
+        onUpload={async (img) => {
+          const res = await clientsApi.uploadPhoto(client.id, {
+            image_base64: img.base64,
+            content_type: img.contentType,
+          });
+          refresh();
+          return res.photo_url;
+        }}
+        onRemove={async () => {
+          await clientsApi.deletePhoto(client.id);
+          refresh();
+        }}
+        onSync={async () => {
+          try {
+            const res = await whatsappApi.syncContactPhoto(client.phone);
+            refresh();
+            return res.photo_url;
+          } catch (err) {
+            throw new Error(
+              err instanceof ApiError && err.message.trim()
+                ? err.message
+                : "Não foi possível buscar a foto do WhatsApp.",
+            );
+          }
+        }}
+      />
       <div className="min-w-0 flex-1 space-y-2">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -358,16 +370,8 @@ function ClientIdentity({ client }: { client: Client }) {
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={syncPhoto.isPending}
-            onClick={() => syncPhoto.mutate()}
-          >
-            Sincronizar foto WA
-          </Button>
-          {!confirmed && (
+        {!confirmed && (
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -375,8 +379,8 @@ function ClientIdentity({ client }: { client: Client }) {
             >
               Confirmar nome
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
       <ConfirmNameSheet
         client={client}
@@ -470,7 +474,7 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
                       })()}
                     </p>
                     {upcomingAppointment.barber_name && (
-                      <p className="text-xs text-muted-foreground mt-0.5">com {upcomingAppointment.barber_name}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5"><EntityAvatar name={upcomingAppointment.barber_name} photoUrl={upcomingAppointment.barber_photo_url} size="xs" />com {upcomingAppointment.barber_name}</p>
                     )}
                     {Array.isArray(upcomingAppointment.service_names) && upcomingAppointment.service_names.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1.5">
@@ -497,7 +501,7 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
                         </span>
                       </div>
                       {recentAppointment.barber_name && (
-                        <p className="text-xs text-muted-foreground mt-0.5">com {recentAppointment.barber_name}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5"><EntityAvatar name={recentAppointment.barber_name} photoUrl={recentAppointment.barber_photo_url} size="xs" />com {recentAppointment.barber_name}</p>
                       )}
                       {Array.isArray(recentAppointment.service_names) && recentAppointment.service_names.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1.5">
@@ -567,7 +571,10 @@ export function ClientDrawer({ client, onClose, onEdit }: ClientDrawerProps) {
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{a.barber_name ?? "—"}</span>
+                          <span className="flex items-center gap-1.5">
+                            {a.barber_name && <EntityAvatar name={a.barber_name} photoUrl={a.barber_photo_url} size="xs" />}
+                            {a.barber_name ?? "—"}
+                          </span>
                           {a.price != null && a.price > 0 && (
                             <span className="flex items-center gap-0.5">
                               <DollarSign className="w-3 h-3" />

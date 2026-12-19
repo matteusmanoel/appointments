@@ -13,6 +13,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { UpgradeGate } from "@/components/UpgradeGate";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { LoadingState } from "@/components/LoadingState";
+import { AppIndexRedirect } from "@/components/AppIndexRedirect";
 import { TrackingRoot } from "@/components/TrackingRoot";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { LoadingIntro } from "@/components/LoadingIntro";
@@ -68,7 +69,7 @@ const RootLayout = () => (
 );
 
 const appChildren = [
-  { index: true, element: <Navigate to="/app/dashboard" replace /> },
+  { index: true, element: <AppIndexRedirect /> },
   { path: "link", element: <Navigate to="/app/configuracoes?open=booking" replace /> },
   { path: "dashboard", element: <Suspense fallback={<LoadingState fullPage />}><Dashboard /></Suspense> },
   { path: "inteligencia", element: <Suspense fallback={<LoadingState fullPage />}><Inteligencia /></Suspense> },

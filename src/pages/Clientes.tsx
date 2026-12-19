@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,7 +29,10 @@ import {
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { clientsApi, type Client } from "@/lib/api";
+import { clientsApi, whatsappApi, ApiError, type Client } from "@/lib/api";
+import { EntityAvatar } from "@/components/EntityAvatar";
+import { PhotoEditor } from "@/components/PhotoEditor";
+import { ReviewNotesField } from "@/components/clients/ReviewNotesField";
 import {
   ConfirmDialog,
   EntityActionsMenu,
@@ -91,7 +95,6 @@ const clientSchema = z.object({
       "E-mail inválido",
     ),
   notes: z.string().optional(),
-  photo_url: z.string().optional(),
   barbershop_id: z.union([z.string().uuid(), z.literal("")]).optional(),
 });
 
@@ -171,7 +174,6 @@ export default function Clientes() {
         phone: body.phone,
         email: body.email || undefined,
         notes: body.notes || undefined,
-        photo_url: body.photo_url?.trim() || undefined,
         ...(selectedScope === "__all__" && body.barbershop_id
           ? { barbershop_id: body.barbershop_id }
           : {}),
@@ -202,7 +204,7 @@ export default function Clientes() {
 
   const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
-    defaultValues: { name: "", phone: "", email: "", notes: "", photo_url: "", barbershop_id: "" },
+    defaultValues: { name: "", phone: "", email: "", notes: "", barbershop_id: "" },
   });
 
   const openCreate = () => {
@@ -213,7 +215,6 @@ export default function Clientes() {
       phone: "",
       email: "",
       notes: "",
-      photo_url: "",
       barbershop_id: getDefaultBarbershopId(
         selectedScope === "__all__" ? "__all__" : profile?.barbershop_id,
         profile,
@@ -229,7 +230,6 @@ export default function Clientes() {
       phone: parsePhoneBR(client.phone ?? ""),
       email: client.email ?? "",
       notes: client.notes ?? "",
-      photo_url: client.photo_url ?? "",
     });
     setFormOpen(true);
   };
@@ -237,6 +237,50 @@ export default function Clientes() {
   const openDrawer = (client: Client) => {
     setDrawerClient(client);
   };
+
+  // Deep links: ?editar=<id> abre o formulário de edição; ?cliente=<id> abre a ficha.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editarId = searchParams.get("editar");
+  const clienteId = searchParams.get("cliente");
+  useEffect(() => {
+    const targetId = editarId ?? clienteId;
+    if (!targetId) return;
+    const mode = editarId ? "edit" : "view";
+    let cancelled = false;
+    const clearParam = () =>
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete(mode === "edit" ? "editar" : "cliente");
+          return next;
+        },
+        { replace: true },
+      );
+    const apply = (c: Client) => {
+      if (cancelled) return;
+      if (mode === "edit") openEdit(c);
+      else openDrawer(c);
+      clearParam();
+    };
+    const found = clients.find((c) => c.id === targetId);
+    if (found) {
+      apply(found);
+    } else {
+      clientsApi
+        .get(targetId)
+        .then(apply)
+        .catch(() => {
+          if (!cancelled) {
+            toastError("Não encontramos este cliente.");
+            clearParam();
+          }
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editarId, clienteId]);
 
   const onSubmit = async (values: ClientFormValues) => {
     if (!editingClient) return;
@@ -248,7 +292,6 @@ export default function Clientes() {
           phone: values.phone,
           email: values.email || undefined,
           notes: values.notes || undefined,
-          photo_url: values.photo_url?.trim() || null,
         },
       }),
       { successMessage: "Cliente atualizado.", errorMessage: "Erro ao atualizar cliente." },
@@ -387,54 +430,6 @@ export default function Clientes() {
         </Form>
       ),
     },
-    {
-      id: "foto",
-      question: "Tem uma foto dele?",
-      incentive: "Opcional. Cole o link (URL) da imagem.",
-      optional: true,
-      validate: validateFields(["photo_url"]),
-      content: (
-        <Form {...form}>
-          <FormField
-            control={form.control}
-            name="photo_url"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="sr-only">Foto (URL)</FormLabel>
-                <FormControl>
-                  <Input placeholder="https://..." aria-label="Foto (URL)" autoFocus className="h-12 text-base" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </Form>
-      ),
-    },
-    {
-      id: "observacoes",
-      question: "Alguma observação sobre ele?",
-      incentive: "Opcional. Anotações internas sobre o cliente.",
-      optional: true,
-      validate: validateFields(["notes"]),
-      content: (
-        <Form {...form}>
-          <FormField
-            control={form.control}
-            name="notes"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="sr-only">Observações</FormLabel>
-                <FormControl>
-                  <Textarea placeholder="Anotações sobre o cliente" aria-label="Observações" autoFocus className="resize-none" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </Form>
-      ),
-    },
   ];
 
   const clientReviewItems: StepReviewItem[] = [
@@ -442,9 +437,54 @@ export default function Clientes() {
     { label: "Nome", value: watched.name, stepId: "nome" },
     { label: "WhatsApp", value: formatPhoneDisplay(watched.phone), stepId: "whatsapp" },
     { label: "E-mail", value: watched.email, stepId: "email" },
-    { label: "Foto", value: watched.photo_url, stepId: "foto" },
-    { label: "Observações", value: watched.notes, stepId: "observacoes" },
   ];
+
+  const refreshClient = () => {
+    queryClient.invalidateQueries({ queryKey: ["clients"] });
+    queryClient.invalidateQueries({ queryKey: ["client"] });
+  };
+
+  const renderPhotoEditor = (c: Client) => (
+    <PhotoEditor
+      name={c.name}
+      photoUrl={c.photo_url}
+      size="lg"
+      onUpload={async (img) => {
+        const res = await clientsApi.uploadPhoto(c.id, {
+          image_base64: img.base64,
+          content_type: img.contentType,
+        });
+        refreshClient();
+        return res.photo_url;
+      }}
+      onRemove={async () => {
+        await clientsApi.deletePhoto(c.id);
+        refreshClient();
+      }}
+      onSync={async () => {
+        try {
+          const res = await whatsappApi.syncContactPhoto(c.phone);
+          refreshClient();
+          return res.photo_url;
+        } catch (err) {
+          throw new Error(
+            err instanceof ApiError && err.message.trim()
+              ? err.message
+              : "Não foi possível buscar a foto do WhatsApp.",
+          );
+        }
+      }}
+    />
+  );
+
+  const notesField = (
+    <ReviewNotesField
+      label="Observação"
+      value={watched.notes}
+      onChange={(v) => form.setValue("notes", v, { shouldDirty: true })}
+      placeholder="Anotações internas sobre o cliente"
+    />
+  );
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -579,9 +619,7 @@ export default function Clientes() {
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                      <User className="w-6 h-6 text-primary" />
-                    </div>
+                    <EntityAvatar name={client.name} photoUrl={client.photo_url} size="lg" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-semibold text-foreground truncate">{client.name}</h3>
@@ -670,6 +708,7 @@ export default function Clientes() {
                   >
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
+                        <EntityAvatar name={client.name} photoUrl={client.photo_url} size="sm" />
                         {client.name}
                         {(client.no_show_count ?? 0) > 0 && (
                           <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -743,6 +782,7 @@ export default function Clientes() {
       >
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {editingClient && renderPhotoEditor(editingClient)}
             <FormField
               control={form.control}
               name="name"
@@ -786,19 +826,6 @@ export default function Clientes() {
             />
             <FormField
               control={form.control}
-              name="photo_url"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Foto (URL)</FormLabel>
-                  <FormControl>
-                    <Input placeholder="https://..." {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
               name="notes"
               render={({ field }) => (
                 <FormItem>
@@ -820,6 +847,7 @@ export default function Clientes() {
         title="Novo cliente"
         steps={clientSteps}
         reviewItems={clientReviewItems}
+        reviewFooter={notesField}
         onSubmit={onCreateSubmit}
         submitLabel="Cadastrar cliente"
         submitting={createMutation.isPending}
@@ -833,6 +861,12 @@ export default function Clientes() {
         title="Editar cliente"
         steps={clientSteps}
         reviewItems={clientReviewItems}
+        reviewFooter={
+          <>
+            {editingClient && renderPhotoEditor(editingClient)}
+            {notesField}
+          </>
+        }
         onSubmit={() => form.handleSubmit(onSubmit)()}
         submitLabel="Salvar"
         submitting={updateMutation.isPending}

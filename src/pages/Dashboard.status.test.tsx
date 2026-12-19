@@ -90,7 +90,7 @@ describe("Dashboard status block", () => {
     });
     const link = screen.getByRole("link", { name: /Conectar WhatsApp/i });
     expect(link).toBeInTheDocument();
-    expect(link).toHaveAttribute("href", "/app/integracoes?step=connect");
+    expect(link).toHaveAttribute("href", "/app/configuracoes?secao=whatsapp&step=connect");
   });
 
   it("shows Conectado when WhatsApp is connected", async () => {
@@ -118,15 +118,15 @@ describe("Dashboard status block", () => {
     await waitFor(() => {
       expect(screen.getByText(/WhatsApp:/)).toBeInTheDocument();
     });
-    expect(screen.getByText(/Salve,/)).toBeInTheDocument();
+    expect(screen.getByText(/Bem-vindo,/)).toBeInTheDocument();
   });
 
   it("does not break when whatsappApi.get fails", async () => {
     mockWhatsappGet.mockRejectedValue(new Error("Network error"));
     renderDashboard();
     await waitFor(() => {
-      expect(screen.getByText(/Salve,/)).toBeInTheDocument();
+      expect(screen.getByText(/Bem-vindo,/)).toBeInTheDocument();
     });
-    expect(screen.getByText(/Salve,/)).toBeInTheDocument();
+    expect(screen.getByText(/Bem-vindo,/)).toBeInTheDocument();
   });
 });

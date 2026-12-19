@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Activity, AlertTriangle, CircleCheck } from "lucide-react";
+import { Activity } from "lucide-react";
+import { EntityAvatar } from "@/components/EntityAvatar";
 import { reportsApi } from "@/lib/api";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
 import { operationalActivity, operationalActivityText } from "@/lib/agenda-activity";
@@ -65,19 +66,18 @@ export function AgendaActivityFeed() {
                   operational.tone === "warning" && "text-amber-800 dark:text-amber-200",
                 )}
               >
-                {operational.tone === "success" ? (
-                  <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
-                ) : (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                )}
+                <EntityAvatar name={who} photoUrl={ev.client_photo_url} size="xs" />
                 <span>
                   <span className="font-medium">{who}</span> · {operationalActivityText(ev.type, ev.summary)}
                 </span>
               </span>
             ) : (
-              <span className="block px-4 py-3 text-sm hover:bg-muted/40">
-                <span className="font-medium">{who}</span> {TYPE_LABEL[ev.type] ?? ev.type}
-                {when ? <span className="text-muted-foreground"> · {when}</span> : null}
+              <span className="flex items-start gap-2 px-4 py-3 text-sm hover:bg-muted/40">
+                <EntityAvatar name={who} photoUrl={ev.client_photo_url} size="xs" />
+                <span className="min-w-0">
+                  <span className="font-medium">{who}</span> {TYPE_LABEL[ev.type] ?? ev.type}
+                  {when ? <span className="text-muted-foreground"> · {when}</span> : null}
+                </span>
               </span>
             );
             return (

@@ -1,7 +1,8 @@
 import { useNavigate, Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Clock, User, Scissors } from "lucide-react";
+import { Clock, Scissors } from "lucide-react";
+import { EntityAvatar } from "@/components/EntityAvatar";
 import { cn } from "@/lib/utils";
 import { serviceLabel, type AppointmentListItem } from "@/lib/api";
 import { useDashboardAppointments } from "@/hooks/use-dashboard-appointments";
@@ -170,9 +171,7 @@ export function AppointmentsList({ range }: AppointmentsListProps) {
                 }
                 className="w-full flex items-center gap-4 p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors text-left"
               >
-                <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                  <Clock className="w-5 h-5 text-primary" />
-                </div>
+                <EntityAvatar name={appointment.client_name} photoUrl={appointment.client_photo_url} size="lg" className="h-12 w-12 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className="font-medium text-foreground">
@@ -193,7 +192,7 @@ export function AppointmentsList({ range }: AppointmentsListProps) {
                       )}
                     </span>
                     <span className="flex items-center gap-1">
-                      <User className="w-3 h-3" />
+                      <EntityAvatar name={appointment.barber_name} photoUrl={appointment.barber_photo_url} size="xs" className="h-4 w-4 text-[7px]" />
                       {appointment.barber_name}
                     </span>
                   </div>

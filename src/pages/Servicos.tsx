@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ReviewOptionalField } from "@/components/shared/ReviewOptionalField";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -459,29 +460,6 @@ export default function Servicos() {
       ),
     },
     {
-      id: "descricao",
-      question: "Quer descrever o serviço?",
-      incentive: "Opcional. Ajuda o cliente a escolher.",
-      optional: true,
-      content: (
-        <Form {...form}>
-          <FormField
-            control={form.control}
-            name="description"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="sr-only">Descrição</FormLabel>
-                <FormControl>
-                  <Input placeholder="Breve descrição" aria-label="Descrição" autoFocus className="h-12 text-base" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </Form>
-      ),
-    },
-    {
       id: "pontos",
       question: "Participa da Fidelidade?",
       incentive: "Opcional. Defina quantos pontos o cliente ganha e quantos precisa para resgatar.",
@@ -569,6 +547,15 @@ export default function Servicos() {
         : "Não participa"
       : `Ganha ${watched.points_to_earn ?? 0} pts · resgata com ${watched.points_to_redeem}`;
 
+  const serviceDescriptionField = (
+    <ReviewOptionalField
+      label="Descrição"
+      value={watched.description}
+      placeholder="Breve descrição para ajudar o cliente a escolher"
+      onChange={(v) => form.setValue("description", v, { shouldDirty: true })}
+    />
+  );
+
   const serviceReviewItems: StepReviewItem[] = [
     {
       label: "Filial",
@@ -588,7 +575,6 @@ export default function Servicos() {
       value: watched.duration_minutes ? `${watched.duration_minutes} min` : "",
       stepId: "duracao",
     },
-    { label: "Descrição", value: watched.description, stepId: "descricao" },
     { label: "Fidelidade", value: pointsLabel, stepId: "pontos" },
     { label: "Status", value: watched.is_active === false ? "Inativo" : "Ativo", stepId: "ativo", hidden: !isEditing },
   ];
@@ -1110,6 +1096,7 @@ export default function Servicos() {
         title="Novo serviço"
         steps={serviceSteps}
         reviewItems={serviceReviewItems}
+        reviewFooter={serviceDescriptionField}
         onSubmit={onCreateSubmit}
         submitLabel="Cadastrar serviço"
         submitting={createMutation.isPending}
@@ -1123,6 +1110,7 @@ export default function Servicos() {
         title="Editar serviço"
         steps={serviceSteps}
         reviewItems={serviceReviewItems}
+        reviewFooter={serviceDescriptionField}
         onSubmit={() => form.handleSubmit(onSubmit)()}
         submitLabel="Salvar"
         submitting={updateMutation.isPending}

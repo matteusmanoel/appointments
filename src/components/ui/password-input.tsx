@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
@@ -26,13 +27,11 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
           className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/80"
           aria-label={visible ? hideLabel : showLabel}
         >
-          <img
-            src={visible ? "/eye-hide.svg" : "/eye-show.svg"}
-            alt=""
-            width={20}
-            height={20}
-            className="pointer-events-none opacity-90"
-          />
+          {visible ? (
+            <EyeOff className="pointer-events-none h-5 w-5" aria-hidden />
+          ) : (
+            <Eye className="pointer-events-none h-5 w-5" aria-hidden />
+          )}
         </button>
       </div>
     );

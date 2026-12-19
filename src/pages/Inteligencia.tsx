@@ -53,6 +53,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/EmptyState";
+import { EntityAvatar } from "@/components/EntityAvatar";
+import {
+  ClientDrawerHost,
+  ExpandButton,
+  ExpandDialog,
+  InlineSkeletonRows,
+  InlineSpinner,
+  MoreHint,
+  ROW_BUTTON_CLS,
+} from "@/components/intelligence/shared";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { nativeAiUiEnabled } from "@/lib/native-ai-ui";
@@ -80,6 +90,7 @@ type ActivityEvent = {
   wap_contact_name: string | null;
   name_confirmed: boolean | null;
   client_photo_url: string | null;
+  barber_photo_url?: string | null;
 };
 
 type ScheduledMessage = {
@@ -91,6 +102,8 @@ type ScheduledMessage = {
   last_error?: string;
   created_at: string;
   client_name?: string;
+  client_id?: string | null;
+  client_photo_url?: string | null;
   service_names?: string;
   appt_date?: string;
   appt_time?: string;
@@ -99,23 +112,6 @@ type ScheduledMessage = {
 // ---------------------------------------------------------------------------
 // Palette & helpers
 // ---------------------------------------------------------------------------
-
-const AVATAR_PALETTE = [
-  "bg-violet-500",
-  "bg-blue-500",
-  "bg-emerald-500",
-  "bg-rose-500",
-  "bg-amber-500",
-  "bg-cyan-500",
-];
-
-function hashStr(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) {
-    h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h);
-}
 
 function ClientAvatar({
   name,
@@ -128,45 +124,18 @@ function ClientAvatar({
   photoUrl?: string | null;
   onClick?: () => void;
 }) {
-  const label = name?.trim() || "?";
-  const initials =
-    label === "?"
-      ? "?"
-      : label
-          .split(" ")
-          .filter(Boolean)
-          .map((n) => n[0])
-          .slice(0, 2)
-          .join("")
-          .toUpperCase();
-  const color = AVATAR_PALETTE[hashStr(label) % AVATAR_PALETTE.length];
-  const dim = size === "sm" ? "w-10 h-10 text-xs" : "w-14 h-14 text-sm";
-  const className = cn(
-    "rounded-full flex items-center justify-center text-white font-semibold shrink-0 overflow-hidden",
-    !photoUrl && color,
-    dim,
-    onClick && "cursor-zoom-in ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+  const avatar = (
+    <EntityAvatar name={name} photoUrl={photoUrl} size={size === "sm" ? "md" : "lg"} alt="" />
   );
-  const inner = photoUrl ? (
-    <img src={photoUrl} alt="" className="w-full h-full object-cover" />
-  ) : (
-    initials
-  );
-  if (!onClick) {
-    return (
-      <span className={className} aria-hidden>
-        {inner}
-      </span>
-    );
-  }
+  if (!onClick) return avatar;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={className}
-      aria-label={`Ver foto de ${label}`}
+      className="shrink-0 cursor-zoom-in rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`Ver foto de ${name?.trim() || "contato"}`}
     >
-      {inner}
+      {avatar}
     </button>
   );
 }
@@ -534,7 +503,16 @@ function FeedAtividade() {
                     )}
                     <p className="text-sm text-muted-foreground line-clamp-2 break-words">{story}</p>
                     {e.barber_name && (
-                      <p className="text-xs text-muted-foreground truncate">com {e.barber_name}</p>
+                      <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <EntityAvatar
+                          name={e.barber_name}
+                          photoUrl={e.barber_photo_url}
+                          size="xs"
+                          className="h-4 w-4 text-[8px]"
+                          alt=""
+                        />
+                        <span className="truncate">com {e.barber_name}</span>
+                      </p>
                     )}
                     {e.last_client_message && (
                       <p className="text-xs text-muted-foreground italic line-clamp-2 break-words">
@@ -583,20 +561,7 @@ function FeedAtividade() {
               className="max-h-64 max-w-full rounded-2xl object-contain"
             />
           ) : (
-            <div
-              className={cn(
-                "rounded-full flex items-center justify-center text-white font-bold w-28 h-28 text-3xl",
-                AVATAR_PALETTE[hashStr(photoName) % AVATAR_PALETTE.length],
-              )}
-            >
-              {photoName
-                .split(" ")
-                .filter(Boolean)
-                .map((n) => n[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase() || "?"}
-            </div>
+            <EntityAvatar name={photoName} size="xl" className="h-28 w-28 text-3xl" />
           )}
         </div>
       </DialogContent>
@@ -647,17 +612,117 @@ function groupByDate(items: AppointmentListItem[]): ApptGroup[] {
   });
 }
 
+const PREVIEW_LIMIT = 5;
+
+function WaitlistRow({
+  row,
+  barbers,
+  selected,
+  onSelect,
+  sending,
+  onDispatch,
+  onOpenClient,
+  roomy,
+}: {
+  row: WaitlistEntry;
+  barbers: Array<{ id: string; name: string }>;
+  selected?: string;
+  onSelect: (barberId: string) => void;
+  sending: boolean;
+  onDispatch: () => void;
+  onOpenClient: (clientId: string) => void;
+  roomy?: boolean;
+}) {
+  const when = fmtApptDate(row.desired_date, row.desired_time) || "assim que possível";
+  const clientName = row.client_name || "Cliente";
+  const info = (
+    <>
+      <EntityAvatar name={clientName} photoUrl={row.client_photo_url} size="md" alt="" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{clientName}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {formatPhoneEditable(row.client_phone)}
+          {row.service_name ? ` · ${row.service_name}` : ""}
+          {` · ${when}`}
+        </p>
+        {row.barber_name && (
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <EntityAvatar name={row.barber_name} photoUrl={row.barber_photo_url} size="xs" className="h-4 w-4 text-[8px]" alt="" />
+            <span className="truncate">prefere {row.barber_name}</span>
+          </p>
+        )}
+      </div>
+    </>
+  );
+  return (
+    <li className={cn("space-y-2.5 px-4", roomy ? "py-4" : "py-3")}>
+      <div className="flex items-center gap-3">
+        {row.client_id ? (
+          <button
+            type="button"
+            className={cn(ROW_BUTTON_CLS, "-mx-1 flex-1 px-1 py-0.5")}
+            onClick={() => onOpenClient(row.client_id as string)}
+            aria-label={`Abrir cliente ${clientName}`}
+          >
+            {info}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3">{info}</div>
+        )}
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+            row.status === "notified"
+              ? "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300"
+              : "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+          )}
+        >
+          {row.status === "notified" ? "Notificado" : "Na fila"}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <Select value={selected} onValueChange={onSelect}>
+          <SelectTrigger className={cn("flex-1", roomy ? "h-10" : "h-8")} aria-label="Barbeiro disponível">
+            <SelectValue placeholder="Barbeiro disponível" />
+          </SelectTrigger>
+          <SelectContent>
+            {barbers.map((b) => (
+              <SelectItem key={b.id} value={b.id}>
+                {b.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          size={roomy ? "default" : "sm"}
+          className="shrink-0"
+          disabled={!selected || sending}
+          onClick={onDispatch}
+        >
+          {sending ? "Enviando…" : "Disparar"}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
 function FilaDeEncaixe() {
   const queryClient = useQueryClient();
   const [barberById, setBarberById] = useState<Record<string, string>>({});
-  const { data, isLoading, isError } = useQuery({
+  const [expandOpen, setExpandOpen] = useState(false);
+  const [clientId, setClientId] = useState<string | null>(null);
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["intel-waitlist"],
     queryFn: () => waitlistApi.list(),
     refetchInterval: 30_000,
+    staleTime: 15_000,
+    retry: 1,
   });
   const { data: barbers } = useQuery({
     queryKey: ["barbers"],
     queryFn: () => barbersApi.list(),
+    staleTime: 5 * 60_000,
   });
   const activeBarbers = (barbers ?? []).filter((b) => b.status === "active");
   const dispatchMutation = useMutation({
@@ -673,94 +738,80 @@ function FilaDeEncaixe() {
     },
   });
   const rows = data ?? [];
+  const preview = rows.slice(0, PREVIEW_LIMIT);
+
+  const renderRows = (list: WaitlistEntry[], roomy?: boolean) => (
+    <ul className="divide-y">
+      {list.map((row) => (
+        <WaitlistRow
+          key={row.id}
+          row={row}
+          barbers={activeBarbers}
+          roomy={roomy}
+          selected={barberById[row.id]}
+          onSelect={(value) => setBarberById((prev) => ({ ...prev, [row.id]: value }))}
+          sending={dispatchMutation.isPending && dispatchMutation.variables?.id === row.id}
+          onDispatch={() => {
+            const barberId = barberById[row.id];
+            if (!barberId) return;
+            dispatchMutation.mutate({ id: row.id, barberId });
+          }}
+          onOpenClient={setClientId}
+        />
+      ))}
+    </ul>
+  );
+
+  const errorState = (
+    <EmptyState
+      className="my-auto min-h-[10rem] flex-1"
+      icon={<Users className="h-12 w-12" strokeWidth={1.5} />}
+      title="Não foi possível carregar"
+      description="A fila de espera não respondeu."
+      action={
+        <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
+          Tentar de novo
+        </Button>
+      }
+    />
+  );
+  const emptyState = (
+    <EmptyState
+      className="my-auto min-h-[10rem] flex-1"
+      icon={<Users className="h-12 w-12" strokeWidth={1.5} />}
+      title="Fila vazia"
+      description="Nenhum cliente aguardando na fila de espera."
+    />
+  );
 
   return (
     <div className="flex min-h-0 flex-col md:h-full md:overflow-y-auto">
-      {isLoading && (
-        <div className="space-y-2 p-4">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-16 rounded bg-muted animate-pulse" />
-          ))}
-        </div>
-      )}
-      {isError && (
-        <EmptyState
-          className="my-auto min-h-[12rem] flex-1"
-          icon={<Users className="h-12 w-12" strokeWidth={1.5} />}
-          title="Não foi possível carregar"
-          description="A fila de espera não respondeu. Tente de novo em instantes."
-        />
-      )}
-      {!isLoading && !isError && rows.length === 0 && (
-        <EmptyState
-          className="my-auto min-h-[12rem] flex-1"
-          icon={<Users className="h-12 w-12" strokeWidth={1.5} />}
-          title="Fila vazia"
-          description="Nenhum cliente aguardando na fila de espera."
-        />
-      )}
-      <ul className="divide-y">
-        {rows.map((row: WaitlistEntry) => {
-          const when = fmtApptDate(row.desired_date, row.desired_time) || "assim que possível";
-          const selected = barberById[row.id];
-          const sending = dispatchMutation.isPending && dispatchMutation.variables?.id === row.id;
-          return (
-            <li key={row.id} className="space-y-2 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <ClientAvatar name={row.client_name} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{row.client_name || "Cliente"}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {formatPhoneEditable(row.client_phone)}
-                    {row.service_name ? ` · ${row.service_name}` : ""}
-                    {` · ${when}`}
-                    {row.barber_name ? ` · prefere ${row.barber_name}` : ""}
-                  </p>
-                </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                    row.status === "notified"
-                      ? "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300"
-                      : "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
-                  )}
-                >
-                  {row.status === "notified" ? "Notificado" : "Na fila"}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Select
-                  value={selected}
-                  onValueChange={(value) => setBarberById((prev) => ({ ...prev, [row.id]: value }))}
-                >
-                  <SelectTrigger className="h-8 flex-1" aria-label="Barbeiro disponível">
-                    <SelectValue placeholder="Barbeiro disponível" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {activeBarbers.map((b) => (
-                      <SelectItem key={b.id} value={b.id}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="shrink-0"
-                  disabled={!selected || sending}
-                  onClick={() => {
-                    if (!selected) return;
-                    dispatchMutation.mutate({ id: row.id, barberId: selected });
-                  }}
-                >
-                  {sending ? "Enviando…" : "Disparar"}
-                </Button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="flex shrink-0 items-center gap-2 border-b px-4 py-1.5">
+        <span className="text-xs font-medium text-muted-foreground">
+          {rows.length > 0 ? `${rows.length} na fila` : "Fila de espera"}
+        </span>
+        <InlineSpinner active={isFetching && !isLoading} />
+        <span className="ml-auto">
+          <ExpandButton onClick={() => setExpandOpen(true)} />
+        </span>
+      </div>
+      {isLoading && <InlineSkeletonRows count={3} />}
+      {isError && rows.length === 0 && errorState}
+      {!isLoading && !isError && rows.length === 0 && emptyState}
+      {renderRows(preview)}
+      <MoreHint hidden={rows.length - preview.length} onClick={() => setExpandOpen(true)} />
+      <ExpandDialog
+        open={expandOpen}
+        onOpenChange={setExpandOpen}
+        title="Fila de espera"
+        description={rows.length === 1 ? "1 cliente aguardando." : `${rows.length} clientes aguardando.`}
+      >
+        {isLoading && <InlineSkeletonRows count={5} />}
+        {isError && rows.length === 0 && errorState}
+        {!isLoading && !isError && rows.length === 0 && emptyState}
+        {renderRows(rows, true)}
+      </ExpandDialog>
+      <ClientDrawerHost clientId={clientId} onClose={() => setClientId(null)} />
     </div>
   );
 }
@@ -851,7 +902,7 @@ function ProximosAtendimentos() {
                       <span className="w-12 text-sm font-bold text-center shrink-0 tabular-nums">
                         {time}
                       </span>
-                      <ClientAvatar name={a.client_name} size="sm" />
+                      <ClientAvatar name={a.client_name} photoUrl={a.client_photo_url} size="sm" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{a.client_name}</p>
                         <p className="text-xs text-muted-foreground truncate">
@@ -906,7 +957,7 @@ const REMINDER_BADGE: Record<string, string> = {
 
 function LembretesPendentes() {
   const queryClient = useQueryClient();
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ["intel-reminders"],
     queryFn: () =>
       integrationsApi.listScheduledMessages({
@@ -915,7 +966,10 @@ function LembretesPendentes() {
         limit: 30,
       }),
     refetchInterval: 30_000,
+    staleTime: 15_000,
+    retry: 1,
   });
+  const [drawerClientId, setDrawerClientId] = useState<string | null>(null);
 
   const [pendingSkipId, setPendingSkipId] = useState<string | null>(null);
   const [pendingDispatchId, setPendingDispatchId] = useState<string | null>(null);
@@ -962,18 +1016,13 @@ function LembretesPendentes() {
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <CalendarClock className="w-4 h-4 text-orange-500" />
           Lembretes Pendentes
+          <InlineSpinner active={isFetching && !isLoading} />
         </CardTitle>
       </CardHeader>
       <CardContent className="p-0 md:flex-1 min-h-0">
         <div className="flex min-h-0 flex-col md:h-full md:overflow-y-auto">
-          {isLoading && (
-            <div className="space-y-2 p-4">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-12 rounded bg-muted animate-pulse" />
-              ))}
-            </div>
-          )}
-          {isError && (
+          {isLoading && <InlineSkeletonRows count={3} />}
+          {isError && reminders.length === 0 && (
             <EmptyState
               className="my-auto min-h-[12rem] flex-1"
               icon={<CalendarClock className="h-12 w-12" strokeWidth={1.5} />}
@@ -1001,38 +1050,50 @@ function LembretesPendentes() {
               return (
                 <li
                   key={r.id}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 transition-colors"
+                  className="flex items-center gap-2 px-4 py-3 hover:bg-muted/40 transition-colors"
                 >
-                  <ClientAvatar name={r.client_name} size="sm" />
-                  <div className="flex-1 min-w-0 space-y-0.5">
-                    <p className="text-sm font-medium truncate">
-                      {r.client_name || fmtPhone(r.to_phone)}
-                    </p>
-                    {r.service_names && (
-                      <p className="text-xs text-muted-foreground truncate">
-                        {r.service_names}
-                      </p>
-                    )}
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={cn(
-                          "text-xs font-medium px-2 py-0.5 rounded-full",
-                          REMINDER_BADGE[r.type] ?? "bg-muted text-muted-foreground",
-                        )}
+                  {(() => {
+                    const content = (
+                      <>
+                        <EntityAvatar name={r.client_name} photoUrl={r.client_photo_url} size="md" alt="" />
+                        <div className="flex-1 min-w-0 space-y-0.5">
+                          <p className="text-sm font-medium truncate">
+                            {r.client_name || fmtPhone(r.to_phone)}
+                          </p>
+                          {r.service_names && (
+                            <p className="text-xs text-muted-foreground truncate">{r.service_names}</p>
+                          )}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={cn(
+                                "text-xs font-medium px-2 py-0.5 rounded-full",
+                                REMINDER_BADGE[r.type] ?? "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              {REMINDER_LABELS[r.type] ?? r.type}
+                            </span>
+                            {apptLabel && <span className="text-xs text-muted-foreground">{apptLabel}</span>}
+                          </div>
+                          <p className="text-xs text-muted-foreground flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            Dispara {dispara}
+                          </p>
+                        </div>
+                      </>
+                    );
+                    return r.client_id ? (
+                      <button
+                        type="button"
+                        className={cn(ROW_BUTTON_CLS, "flex-1 px-1 py-0.5 -mx-1")}
+                        onClick={() => setDrawerClientId(r.client_id as string)}
+                        aria-label={`Abrir cliente ${r.client_name || ""}`.trim()}
                       >
-                        {REMINDER_LABELS[r.type] ?? r.type}
-                      </span>
-                      {apptLabel && (
-                        <span className="text-xs text-muted-foreground">
-                          {apptLabel}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      Dispara {dispara}
-                    </p>
-                  </div>
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
+                    );
+                  })()}
                   <div className="flex flex-col gap-1 shrink-0">
                     <Button
                       variant="ghost"
@@ -1065,6 +1126,7 @@ function LembretesPendentes() {
         </div>
       </CardContent>
     </Card>
+    <ClientDrawerHost clientId={drawerClientId} onClose={() => setDrawerClientId(null)} />
     <AlertDialog open={!!pendingSkipId} onOpenChange={(open) => !open && setPendingSkipId(null)}>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -1144,7 +1206,7 @@ function UpgradeCard() {
               Conecte o WhatsApp para monitorar conversas, feed de atividade com alertas sonoros, saúde do agente e lembretes em tempo real.
             </p>
             <Button asChild className="w-full">
-              <Link to="/app/integracoes">
+              <Link to="/app/configuracoes?secao=whatsapp">
                 <Wifi className="w-4 h-4 mr-2" />
                 Conectar WhatsApp
               </Link>
@@ -1207,10 +1269,9 @@ export default function Inteligencia() {
             {connected ? "WhatsApp conectado" : "Desconectado"}
           </Badge>
         )}
-        <BellRing
-          className="w-4 h-4 text-muted-foreground shrink-0"
-          title="Alertas sonoros ativos quando aba está visível"
-        />
+        <span title="Alertas sonoros ativos quando aba está visível" className="shrink-0">
+          <BellRing className="w-4 h-4 text-muted-foreground" aria-hidden />
+        </span>
       </div>
 
       {showReadonly ? (

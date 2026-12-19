@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { format, isSameDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { serviceLabel, type AppointmentListItem, type UnavailabilityInterval } from "@/lib/api";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { EntityAvatar } from "@/components/EntityAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -26,13 +26,13 @@ const MIN_COL_MOBILE = 112;
 const MIN_COL_DESKTOP = 168;
 
 const BARBER_STYLES = [
-  { block: "border-info/40 bg-info/20", avatar: "bg-info text-info-foreground" },
-  { block: "border-warning/50 bg-warning/25", avatar: "bg-warning text-warning-foreground" },
-  { block: "border-chart-4/50 bg-chart-4/25", avatar: "bg-chart-4 text-white" },
-  { block: "border-chart-1/40 bg-chart-1/20", avatar: "bg-chart-1 text-white" },
+  { block: "border-info/40 bg-info/20", ring: "ring-info" },
+  { block: "border-warning/50 bg-warning/25", ring: "ring-warning" },
+  { block: "border-chart-4/50 bg-chart-4/25", ring: "ring-chart-4" },
+  { block: "border-chart-1/40 bg-chart-1/20", ring: "ring-chart-1" },
 ] as const;
 
-export type TimelineBarber = { id: string; name: string };
+export type TimelineBarber = { id: string; name: string; photo_url?: string | null };
 
 type DayTimelineProps = {
   barbers: TimelineBarber[];
@@ -43,13 +43,6 @@ type DayTimelineProps = {
   onOpen: (appointment: AppointmentListItem) => void;
   onCreate: (time: string, barberId: string) => void;
 };
-
-function barberInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
 
 function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
@@ -228,11 +221,12 @@ export function DayTimeline({
                 key={barber.id}
                 className="sticky top-0 z-20 flex flex-col items-center gap-1 border-b border-l border-border bg-card px-1 py-2"
               >
-                <Avatar className="h-9 w-9 md:h-10 md:w-10">
-                  <AvatarFallback className={cn("text-xs font-semibold", style.avatar)}>
-                    {barberInitials(barber.name)}
-                  </AvatarFallback>
-                </Avatar>
+                <EntityAvatar
+                  name={barber.name}
+                  photoUrl={barber.photo_url}
+                  size="sm"
+                  className={cn("ring-2 ring-offset-1 ring-offset-card md:h-10 md:w-10", style.ring)}
+                />
                 <span className="w-full truncate text-center text-xs font-medium text-foreground" title={barber.name}>
                   {label}
                 </span>

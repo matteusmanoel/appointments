@@ -122,7 +122,7 @@ export default function AjudaWhatsApp() {
         <div className="flex flex-wrap gap-3">
           <Button variant="default" size="sm" asChild>
             <Link
-              to="/app/integracoes?step=connect"
+              to="/app/configuracoes?secao=whatsapp&step=connect"
               className="inline-flex items-center gap-2"
             >
               <MessageCircle className="h-4 w-4" />
