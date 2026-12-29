@@ -1,267 +1,193 @@
-# Manual de Branding
+---
+# MANUAL DE MARCA NAVALHIA — formato para LLMs e pessoas.
+# Este bloco YAML tem os valores; o texto abaixo tem as regras de uso. Cores só daqui.
+manual: navalhia
+versao: 2.0.0
+data: 2026-12-29
+substitui: "manual de branding 1.x (paleta borgonha, descontinuada)"
 
-## NavalhIA
+marca:
+  nome: NavalhIA                # grafia exata: N, I e A maiúsculos
+  pronuncia:
+    regra: tônica no Á final, sem falar tudo corrido
+    texto_para_voz_tts: null    # EM VALIDAÇÃO: não gerar narração com a marca até haver forma aprovada
+    reprovadas: ["Navalhía", "navalhiá"]
+  categoria: agendamento e gestão para barbearias, com atendente de WhatsApp por IA
+  site: https://navalhia.com
+  instagram: "@navalh.ia"
+  slogan: "Agende. Automatize. Cresça."
+  chamada_principal: "Pare de agendar. Comece a atender."
+  idioma: pt-BR
 
+cores:
+  marca:                        # logo, vídeo, post, anúncio, impresso
+    indigo: "#4508FD"
+    tinta: "#0A0A0F"            # fundo escuro padrão
+    superficie: "#22222E"       # cartão ou balão sobre a tinta
+    papel: "#F3F2F8"            # fundo claro
+    branco: "#F8F8FC"           # texto sobre tinta ou índigo
+    apagado: "#A3A3B4"          # texto secundário sobre tinta
+  interface_escura:             # site e aplicativo (tema padrão)
+    primary: {hex: "#4D4FEF", hsl: "239 84% 62%", uso: "botão, link, foco, item ativo"}
+    background: {hex: "#0A0A0A", hsl: "0 0% 4%"}
+    card: {hex: "#121212", hsl: "0 0% 7%"}
+    secondary: {hex: "#262626", hsl: "0 0% 15%"}
+    accent: {hex: "#252537", hsl: "239 20% 18%", uso: "hover"}
+    border: {hex: "#2E2E2E", hsl: "0 0% 18%"}
+    foreground: {hex: "#FFFFFF", hsl: "0 0% 100%"}
+    muted_foreground: {hex: "#A6A6A6", hsl: "0 0% 65%"}
+  interface_clara:              # tema opcional do aplicativo
+    primary: {hex: "#272AEC", hsl: "239 84% 54%"}
+    background: {hex: "#F9FAFB", hsl: "210 20% 98%"}
+    card: {hex: "#FFFFFF", hsl: "0 0% 100%"}
+    foreground: {hex: "#1B2232", hsl: "220 30% 15%"}
+  estado:                       # só para informar estado na interface
+    success: {hex: "#34B277", hsl: "152 55% 45%"}
+    warning: {hex: "#F9A91F", hsl: "38 95% 55%"}
+    info: {hex: "#2B9DEE", hsl: "205 85% 55%"}
+    destructive: {hex: "#D22D2D", hsl: "0 65% 50%"}
+  whatsapp: {hex: "#25D366", uso: "só balão ou botão de WhatsApp, com texto #0A0A0F"}
+  degrades:
+    primario: "linear-gradient(135deg, #1E21EB 0%, #7D3EEA 100%)"
+    titulo_site: "linear-gradient(to right, #4D4FEF, #A78BFA)"
+  proibidas:
+    - {nome: borgonha, hex: ["#7A0C18", "#9A1020"], motivo: "paleta antiga"}
+    - {nome: "âmbar/dourado", hex: ["#EAB308", "#D4A853"], motivo: "nunca foi cor da marca"}
+
+contraste:                      # razão WCAG; texto normal pede 4.5, texto grande e ícone 3.0
+  "#F8F8FC sobre #0A0A0F": 18.65
+  "#FFFFFF sobre #4508FD": 7.76
+  "#4508FD sobre #F3F2F8": 6.97
+  "#A3A3B4 sobre #0A0A0F": 7.95
+  "#FFFFFF sobre #4D4FEF": 5.71
+  "#A78BFA sobre #0A0A0A": 7.27
+  "#0A0A0F sobre #25D366": 9.96
+  "#4D4FEF sobre #0A0A0A": 3.47   # só texto grande e ícone
+  "#4508FD sobre #0A0A0F": 2.55   # reprovado para texto
+
+tipografia:
+  site:
+    titulos: {familia: Space Grotesk, peso: 700}
+    texto: {familia: Montserrat, pesos: [400, 500, 600, 700]}
+    detalhes: {familia: JetBrains Mono, pesos: [400, 500], uso: "etiqueta e número pequeno"}
+  video_e_social:
+    titulos: {familia: Montserrat, peso: 500, tracking: "-0.03em"}
+    texto: {familia: Montserrat, peso: 500}
+  proibido: [fontes com serifa, fontes manuscritas]
+
+logo:                           # nomes dos arquivos publicados em navalhia.com/
+  horizontal:
+    arquivo: navalhia-logo-header.png
+    tamanho_px: [1542, 400]
+    fundo_permitido: escuro     # as letras "avalh" são #F6F6F9 e somem no claro
+  simbolo:
+    arquivo: logo-v5.png
+    tamanho_px: [1254, 1254]
+    fundo_permitido: [escuro, claro]   # nunca sobre índigo
+  previa_de_link: og-image.png
+  nao_existe_ainda: [versão horizontal para fundo claro, versão vetorial]
+  nao_usar: [logo-v1.png, logo-v2.png, logo-v3.png, logo-v4.png, logo-named-dark-v2.png]
+
+forma:
+  raio_base: 0.625rem           # 10px
+  raio_cartao_site: 1rem
+  estilo: superfícies escuras, borda fina e um único destaque índigo
+
+linguagem:
+  tom: [direto, profissional, seguro, orientado a resultado]
+  usar: {quem_atende: ["atendente", "assistente"], ausencia: ["falta", "horário furado"]}
+  proibido: ["secretária", "secretária virtual", "no-show"]
+  cta_social: "navalhia.com · link na bio"
 ---
 
-# 1. Visão Estratégica da Marca
+# Manual de marca NavalhIA
 
-## 1.1 Propósito
+## Como usar este arquivo
 
-A NavalhIA é uma plataforma de agendamento e gestão inteligente para barbearias.  
-Seu propósito é simplificar a operação do barbeiro, reduzir faltas e aumentar receita por meio de automação.
+1. Descubra o meio: **interface** (site, aplicativo, e-mail) ou **peça de marca** (vídeo, post, anúncio, impresso).
+2. Pegue as cores do grupo certo: `cores.interface_escura` para interface, `cores.marca` para peça de marca.
+3. Se um valor não estiver aqui, não invente: use o mais próximo da lista ou pergunte.
+4. Antes de entregar, passe pela lista de conferência no fim.
 
-**Missão:**  
-Automatizar a gestão da barbearia sem perder a essência do cuidado masculino tradicional.
+## Essência
 
-**Visão:**  
-Ser a principal plataforma de gestão para barbearias no Brasil, reconhecida por eficiência e identidade forte no nicho.
+A NavalhIA cuida da agenda da barbearia enquanto o barbeiro corta. Une a navalha, símbolo clássico do ofício, à automação.
 
-**Valores:**
+- **Ideia central:** eficiência com tradição.
+- **Missão:** automatizar a gestão da barbearia sem perder a essência do cuidado masculino tradicional.
+- **Público:** donos de barbearia e barbeiros autônomos.
+- **Valores:** profissionalismo, eficiência, simplicidade, estética masculina premium e tecnologia aplicada ao negócio.
+- **Percepção desejada:** autoridade, modernidade, organização, controle e crescimento.
 
-- Profissionalismo
-- Eficiência
-- Simplicidade
-- Estética masculina premium
-- Tecnologia aplicada ao negócio
+## Cor
 
----
+O índigo é a única cor de destaque. O resto é quase preto, quase branco e cinza.
 
-# 2. Posicionamento de Marca
+**Existem dois índigos, cada um com seu lugar:**
 
-## 2.1 Essência
+| Token | Hex | Onde |
+|---|---|---|
+| `cores.marca.indigo` | `#4508FD` | Logo, vídeo, post, anúncio, impresso |
+| `cores.interface_escura.primary` | `#4D4FEF` | Botão, link e foco no site e no aplicativo |
 
-**Eficiência com tradição.**
+O da interface é mais claro para aparecer melhor sobre fundo escuro. Não troque um pelo outro e não recolora a logo.
 
-A NavalhIA une o símbolo clássico da barbearia (navalha) à inteligência artificial e automação moderna.
+- **Fundo padrão:** escuro. Em vídeo, planos claros (`papel`) ou índigo cheio podem alternar com os escuros.
+- **Botão principal:** fundo índigo e texto branco.
+- **Texto índigo sobre fundo escuro:** não use `#4508FD`. Com `#4D4FEF`, só texto grande ou ícone. Para texto pequeno, use branco ou `#A78BFA`.
+- **Texto índigo sobre fundo claro:** pode usar `#4508FD`.
+- **Violeta:** só dentro dos degradês, em apoios da interface ou como texto pequeno sobre fundo escuro. Não é uma segunda cor de marca.
+- **Verde:** só em balão ou botão de WhatsApp e em estado de sucesso.
+- **Vermelho e laranja:** só para erro, alerta ou o lado "antes" de uma comparação.
 
-## 2.2 Público-Alvo
+## Logo
 
-- Barbearias premium
-- Barbearias de bairro profissionalizadas
-- Franquias de grooming masculino
-- Barbeiros autônomos em crescimento
+O "N" é uma navalha aberta. "N" e "IA" são índigo; "avalh" é quase branco.
 
-## 2.3 Proposta de Valor
+- Use sempre o arquivo original. Não redesenhe, não digite o nome com uma fonte parecida e não gere a logo por IA.
+- Não distorça, gire, contorne nem mude as cores.
+- Deixe em volta um respiro igual à altura do "N".
+- Fundo claro: use só o símbolo, porque a versão horizontal some.
+- Fundo índigo: não aplique a logo. Escreva "navalhia.com" em branco ou troque o fundo.
+- Mantenha a transparência ao converter o símbolo. Sem o canal alfa aparece um quadriculado cinza.
 
-- Redução de faltas com lembretes automáticos
-- Agenda organizada e inteligente
-- Gestão simplificada
-- Mais tempo para cortar cabelo, menos tempo com burocracia
+## Tipografia
 
----
+- **Site e aplicativo:** Space Grotesk nos títulos de destaque, Montserrat no texto e JetBrains Mono em etiquetas e números pequenos.
+- **Vídeo e redes:** só Montserrat, peso médio, com letras levemente próximas.
+- Frases em caixa normal. Caixa alta só em etiqueta curta.
 
-# 3. Identidade Visual
+## Imagem e movimento
 
-## 3.1 Conceito Visual
+- **Fotografia:** barbearia real, ambiente escuro, alto contraste e luz índigo ou violeta como único acento.
+- **Objetos da marca:** tesoura, navalha, cadeira e poste de barbeiro. As cores do poste podem ser as naturais.
+- **Movimento:** um gesto do ofício conduz a cena, como a tesoura que corta e abre o próximo plano.
+- **Telas simuladas:** conversa ou painel fictício leva o selo "Exemplo ilustrativo".
 
-A identidade visual combina:
+## Linguagem
 
-- Preto → elegância e autoridade
-- Cinza metálico → precisão e ferramenta profissional
-- Branco → clareza e contraste
-- Borgonha → sofisticação e destaque estratégico
+Fale da dor do barbeiro, mostre o benefício e faça a oferta. Frases curtas, sem jargão técnico e sem excesso de gíria.
 
-A estética transmite:
+Exemplos aprovados ou publicados:
 
-- Masculinidade moderna
-- Tecnologia robusta
-- Minimalismo profissional
+- Pare de agendar. Comece a atender.
+- Agende. Automatize. Cresça.
+- Seu cliente mandou mensagem. Você estava com a tesoura na mão.
+- Sua barbearia precisa girar. Você só precisa atender.
 
----
+Regras de conteúdo:
 
-# 4. Sistema de Cores
+- Não invente depoimento, número ou métrica.
+- Preços e recursos mudam: confira na página de planos antes de cada peça.
+- O atendente de WhatsApp começa no plano Profissional. Peça que mostra o atendente não anuncia o preço do Essencial como ponto de partida.
+- Toda chamada para ação leva a navalhia.com.
 
-## 4.1 Paleta Principal
+## Conferência antes de entregar
 
-| Cor            | Uso                            | HEX sugerido |
-| -------------- | ------------------------------ | ------------ |
-| Preto Profundo | Fundo principal                | #0B0B0B      |
-| Cinza Metálico | Destaques e botões secundários | #8C8C8C      |
-| Branco         | Texto e contraste              | #FFFFFF      |
-| Borgonha       | CTA e elementos de destaque    | #7A0C18      |
-
-## 4.2 Aplicação Estratégica
-
-- Fundo padrão: Preto
-- Botões principais: Borgonha
-- Botões secundários: Cinza metálico
-- Texto primário: Branco
-- Ícones: Branco ou cinza
-
----
-
-# 5. Logotipo
-
-## 5.1 Conceito
-
-O logotipo une:
-
-- Tipografia forte e moderna
-- Ícone de navalha estilizada
-- Integração visual com símbolo de agenda/check
-
-O “IA” recebe leve destaque visual para reforçar o conceito de inteligência.
-
-## 5.2 Estrutura
-
-### Versão Primária
-
-NavalhIA (texto + símbolo à esquerda)
-
-### Versão Secundária
-
-Símbolo isolado (navalha + agenda)
-
-### Versão App Icon
-
-Ícone simplificado, alto contraste, fundo escuro.
-
-## 5.3 Regras
-
-- Não distorcer proporção
-- Não aplicar cores fora da paleta oficial
-- Manter área de respiro equivalente à altura do “N”
-
----
-
-# 6. Tipografia
-
-## 6.1 Tipografia Primária
-
-Montserrat Bold  
-Uso: títulos e logotipo
-
-Montserrat Medium  
-Uso: subtítulos e destaques
-
-## 6.2 Tipografia Secundária
-
-Montserrat Regular  
-Uso: corpo de texto
-
-## 6.3 Diretrizes
-
-- Evitar fontes serifadas
-- Manter espaçamento consistente
-- Preferência por caixa alta em títulos estratégicos
-
----
-
-# 7. Linguagem e Comunicação
-
-## 7.1 Tom de Voz
-
-- Direto
-- Profissional
-- Seguro
-- Orientado a resultado
-
-Evitar:
-
-- Linguagem informal excessiva
-- Gírias
-- Tom exageradamente tecnológico
-
-## 7.2 Exemplos de Frases
-
-✔ Agende. Automatize. Cresça.  
-✔ Menos faltas. Mais receita.  
-✔ Gestão inteligente para barbeiros.  
-✔ Sua barbearia na lâmina da eficiência.
-
----
-
-# 8. Slogan Oficial
-
-Opção principal:
-
-**Agende. Automatize. Cresça.**
-
-Alternativas estratégicas:
-
-- Agenda inteligente para barbeiros
-- Seu negócio na lâmina da eficiência
-- Gestão premium para barbearias modernas
-
----
-
-# 9. Diretrizes de Aplicação
-
-## 9.1 Website
-
-- Fundo escuro predominante
-- Hero com contraste forte
-- Destaque em CTA borgonha
-- Imagens com alto contraste e estética masculina
-
-## 9.2 Aplicativo
-
-- Interface escura (dark-first design)
-- Botões de ação destacados
-- Layout minimalista
-- Ícones simples e geométricos
-
-## 9.3 Material Promocional
-
-- Fotografia em preto e branco com destaque seletivo em borgonha
-- Close em ferramentas (navalha, máquina, cadeira)
-- Comunicação objetiva
-
----
-
-# 10. Identidade Sensorial
-
-## 10.1 Percepção que a marca deve gerar
-
-- Autoridade
-- Modernidade
-- Organização
-- Crescimento
-- Controle
-
-## 10.2 Arquétipo de Marca
-
-Arquétipo dominante:  
-**O Criador + O Governante**
-
-- Criador → constrói seu negócio
-- Governante → controla e organiza
-
----
-
-# 11. Diretrizes Estratégicas Futuras
-
-- Possibilidade de expansão para estética masculina
-- Integração futura com pagamentos
-- Marca preparada para franquias
-- Branding consistente em campanhas digitais
-
----
-
-# 12. Conclusão
-
-A NavalhIA deve se posicionar como:
-
-Uma marca premium, moderna e robusta no segmento de gestão para barbearias.
-
-Não é apenas um sistema.  
-É uma ferramenta estratégica para crescimento do barbeiro.
-
-Ela transmite:
-
-Tradição na estética.  
-Tecnologia na operação.  
-Resultado no faturamento.
-
----
-
-# 13. Otimização de assets para web
-
-Os SVGs de logo em `/public` podem ser otimizados para reduzir tamanho e melhorar carregamento:
-
-```bash
-npx svgo public/logo-app.svg public/logo.svg public/logo-named-white.svg public/logo-named-transparent.svg
-```
-
-Recomenda-se fazer backup ou usar controle de versão antes de sobrescrever. Para OG/social, preferir PNG exportado (ex.: 1200×630) a partir do logo quando as redes não aceitarem SVG.
+- [ ] O destaque é índigo, no tom certo para o meio.
+- [ ] Não há borgonha, âmbar ou dourado como cor da marca.
+- [ ] Nenhum texto pequeno está em índigo sobre fundo escuro.
+- [ ] A logo é o arquivo original, em fundo permitido.
+- [ ] O nome está escrito "NavalhIA" e, se houver narração, a pronúncia foi aprovada de ouvido.
+- [ ] Não aparece nenhuma palavra de `linguagem.proibido`.
+- [ ] Tela simulada tem o selo "Exemplo ilustrativo".

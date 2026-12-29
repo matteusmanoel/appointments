@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const send = vi.hoisted(() =>
@@ -87,5 +88,19 @@ describe("e-mails transacionais levam o suporte novo", () => {
     const [command] = send.mock.calls[0];
     expect(command.input.Source).toBe("contato@navalhia.com");
     expect(command.input.ReplyToAddresses).toEqual(["contato@navalhia.com"]);
+  });
+
+  it("usa a cor índigo no botão e uma logo que existe em public/", async () => {
+    await sendPasswordResetEmail({
+      to: "dono@example.test",
+      appUrl: "https://navalhia.com",
+      resetUrl: "https://navalhia.com/login?reset_token=abc",
+    });
+    const html = send.mock.calls[0][0].input.Message.Body.Html.Data;
+    expect(html).toContain("background-color: #4D4FEF");
+    expect(html).not.toContain("#7A0C18");
+    const logo = html.match(/<img src="https:\/\/navalhia\.com\/([^"]+)"/)?.[1];
+    expect(logo).toBeTruthy();
+    expect(existsSync(new URL(`../../../public/${logo}`, import.meta.url))).toBe(true);
   });
 });
