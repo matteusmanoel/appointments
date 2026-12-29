@@ -3,14 +3,13 @@ import { resolveFromEmail, SUPPORT_EMAIL, SUPPORT_HOURS_LABEL, SUPPORT_WHATSAPP_
 
 const ses = new SESClient({ region: process.env.AWS_REGION || "us-east-1" });
 
-// Cores e identidade visual (branding.md): #0B0B0B, #7A0C18 (CTA), #FFFFFF, #8C8C8C
+// Identidade visual: public/branding.md. CTA = cores.interface_escura.primary (índigo da interface).
 const BRAND = {
   bgOuter: "#0B0B0B",
   bgCard: "#1a1a1a",
   text: "#FFFFFF",
   textMuted: "#b3b3b3",
-  cta: "#7A0C18",
-  ctaHover: "#9a1020",
+  cta: "#4D4FEF",
   border: "#2d2d2d",
 };
 
@@ -31,7 +30,7 @@ function buildEmailLayout(opts: {
   footerHtml?: string;
 }): string {
   const base = ensureNoTrailingSlash(opts.baseUrl);
-  const logoUrl = `${base}/logo-named-white.png`;
+  const logoUrl = `${base}/navalhia-logo-header.png`;
 
   return `
 <!DOCTYPE html>
@@ -58,7 +57,7 @@ function buildEmailLayout(opts: {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; margin: 0 auto; background-color:${BRAND.bgCard}; border-radius: 12px; border: 1px solid ${BRAND.border}; box-shadow: 0 4px 24px rgba(0,0,0,0.4);">
           <tr>
             <td style="padding: 32px 32px 24px 32px; text-align: center; border-bottom: 1px solid ${BRAND.border};">
-              <img src="${logoUrl}" alt="NavalhIA" width="180" height="48" style="display: inline-block; max-width: 180px; height: auto;" />
+              <img src="${logoUrl}" alt="NavalhIA" width="180" height="47" style="display: inline-block; max-width: 180px; height: auto;" />
             </td>
           </tr>
           <tr>
